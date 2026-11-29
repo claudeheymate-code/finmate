@@ -802,3 +802,29 @@ cuando el usuario escribe, `webhook` llama `daily_brief.deliver_pending_brief` �
   del gesto, resistencia en los extremos, `history.pushState`, cada pestaña carga sus datos
   la primera vez que se ve (y precarga las vecinas). En computador los enlaces navegan normal.
   `initAutoHideRail()` esconde la barra al bajar.
+
+## 29 nov 2026 — Calendario unificado (fechas importantes)
+
+- `finmate/data_sources/calendars.py`: fuentes gratis. Fed (página oficial FOMC; decisión 2º día 14:00 NY,
+  minutas +21 días; `FOMC_NO_DECISION` = 27 oct 2027, reunión sin decisión), Banco Central de Chile (página
+  "Calendario de Política Monetaria y Financiera": RPM, IPoM, IEF, minutas; tiene filtro antibots y a veces no
+  responde a pedidos automáticos → `BCCH_FALLBACK` con las fechas oficiales 2026-2027, **actualizar cada
+  septiembre**), INE (PDF del calendario de coyuntura con `pypdf`: IPC, desempleo, IPI, IAC, IPP), FRED (IPC,
+  NFP, PIB, PCE, ventas minoristas, PPI, JOLTS, U. Michigan, producción industrial), Forex Factory (feed JSON
+  de la semana: pronóstico/dato anterior; fuera de EE.UU. solo bancos centrales y China), resultados por
+  Alpha Vantage (3 meses, 1 llamada/día) y Finnhub (por símbolo y grandes de la semana, `MEGACAPS`),
+  Imacec (regla: 1er día hábil) y plazos CMF (NCG 431: 60/75/90 días).
+  No se usa Nasdaq ni se simula un navegador: los pedidos se identifican como Finmate.
+- `finmate/services/calendar.py`: `events()` une, deduplica (FRED + Forex Factory → un solo evento con
+  pronóstico), pasa horas a Chile y marca ⭐ lo del usuario (símbolos del portafolio/watchlist e indicadores
+  seguidos). Guardado en kv `calendar:*` (oficiales 1 vez al día, Forex Factory 1 h, FRED 6 h, Alpha 24 h).
+- Jornada (`daily_brief._calendar`): inicio = "🗓️ Hoy"; **lunes** = agenda de la semana (con grandes empresas);
+  cierre = "🗓️ Mañana" (viernes → "El lunes"). `macro_alerts.check_macro_reminders` (19:07) manda lo de mañana
+  solo a quien tiene la jornada desactivada (una vez por día).
+- Tools: `get_calendar` (dias, tipo, pais, solo_lo_mio), `get_earnings_date`; `get_us_release_calendar` queda
+  por compatibilidad. Indicadores nuevos para `follow_indicator`: PPI_US, JOLTS_US, SENTIMENT_US, BCCh_IPOM,
+  IAC_CL, RESULTADOS_CL.
+- Jobs: `calendar_refresh` 6:13 (+4 min tras arrancar), `macro_reminders` ahora 19:07.
+- Admin → Fuentes: "Calendarios oficiales" y "Forex Factory" con "Probar".
+- Arreglado de paso: `run_workday_tick` limpiaba con la fecha del reloj y no la del tick (test que fallaba solo).
+- Tests: `tests/test_calendario.py` (12). Suite 264/264.

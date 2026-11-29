@@ -210,8 +210,18 @@ def run_news_alert_check():
         logger.error(f"Error en alertas de noticias (no afecta el resto del bot): {e}")
 
 
+def run_calendar_refresh():
+    """Job diario: baja los calendarios oficiales (Fed, Banco Central, INE)."""
+    try:
+        from finmate.services.calendar import refresh_official
+
+        logger.info(f"Calendario actualizado: {refresh_official()}")
+    except Exception as e:
+        logger.error(f"Error actualizando el calendario (no afecta el resto del bot): {e}")
+
+
 def run_macro_reminders():
-    """Job diario: avisa de publicaciones macro de hoy/mañana (FRED)."""
+    """Job diario: recordatorio de lo de mañana a quien no usa la jornada."""
     try:
         from finmate.alerts.macro_alerts import check_macro_reminders
 
@@ -316,10 +326,27 @@ def start_scheduler():
         replace_existing=True,
     )
 
-    # Recordatorio diario de publicaciones macro (FRED), 8:00 hora de Chile
+    # Calendarios oficiales (Fed, Banco Central, INE): 6:13 y 3 min después de arrancar
+    scheduler.add_job(
+        run_calendar_refresh,
+        CronTrigger(hour=6, minute=13),
+        id="calendar_refresh",
+        name="Calendarios oficiales",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        run_calendar_refresh,
+        "date",
+        run_date=datetime.now() + _timedelta(minutes=4),
+        id="calendar_refresh_boot",
+        name="Calendarios oficiales (al arrancar)",
+        replace_existing=True,
+    )
+
+    # Recordatorio de lo de mañana (quien no usa la jornada), 19:07 hora de Chile
     scheduler.add_job(
         run_macro_reminders,
-        CronTrigger(hour=8, minute=0),
+        CronTrigger(hour=19, minute=7),
         id="macro_reminders",
         name="Recordatorios de datos macro",
         replace_existing=True,
