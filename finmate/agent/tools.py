@@ -35,10 +35,14 @@ from finmate.agent.finance_tools import (
     tool_get_recent_transactions,
     tool_manage_expense_categories,
 )
+from finmate.agent.calendar_tools import (
+    tool_get_calendar,
+    tool_get_earnings_date,
+    tool_get_us_release_calendar,
+)
 from finmate.agent.macro_tools import (
     tool_get_chile_indicators,
     tool_get_us_macro,
-    tool_get_us_release_calendar,
 )
 from finmate.agent.market_tools import tool_explain_movement
 from finmate.agent.podcast_tools import (
@@ -373,8 +377,24 @@ TOOLS = [
     },
     {
         "name": "get_us_release_calendar",
-        "description": "Fechas de las próximas publicaciones importantes de EE.UU. (IPC, empleo/NFP, PIB, PCE, decisión de la Fed) en los próximos 14 días, desde el calendario oficial de FRED. Usar cuando pregunten cuándo sale un dato o qué datos vienen esta semana.",
+        "description": "Solo datos de EE.UU. y la Fed de los próximos 14 días. Para casi todo es mejor get_calendar.",
         "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_calendar",
+        "description": "Calendario de fechas importantes con horas de Chile: decisiones de la Fed y del Banco Central de Chile (y BCE, Banco de Inglaterra, Japón… esta semana), datos económicos de EE.UU. (IPC, empleo, PIB, PCE, ventas minoristas/consumo, PPI, JOLTS, confianza del consumidor) y de Chile (IPC, Imacec, desempleo, comercio), resultados de las empresas del usuario y de las grandes de la semana, y plazos de la CMF para resultados de empresas chilenas. Trae pronóstico y dato anterior cuando existen. Usar para '¿qué hay esta semana?', '¿cuándo es la próxima reunión de la Fed?', '¿cuándo sale el IPC?', 'agenda del mes'.",
+        "input_schema": {"type": "object", "properties": {
+            "dias": {"type": "integer", "description": "Cuántos días desde hoy (1-60). Por defecto 7."},
+            "tipo": {"type": "string", "enum": ["bancos_centrales", "datos", "resultados", "plazos"],
+                     "description": "Filtrar por tipo (opcional)."},
+            "pais": {"type": "string", "enum": ["eeuu", "chile", "mundo"], "description": "Filtrar por país (opcional)."},
+            "solo_lo_mio": {"type": "boolean", "description": "Solo lo que el usuario tiene o sigue."}}},
+    },
+    {
+        "name": "get_earnings_date",
+        "description": "Cuándo presenta resultados una empresa (fecha, si es antes de la apertura o después del cierre, y EPS esperado). Usar para '¿cuándo reporta Apple?'.",
+        "input_schema": {"type": "object", "properties": {"symbol": {"type": "string", "description": "Ticker, ej. AAPL"}},
+                         "required": ["symbol"]},
     },
     # ── Podcasts (Etapa C) ─────────────────────────────────────────────────
     {
@@ -586,6 +606,7 @@ def _news_profile():
 
 # Tools que operan sobre datos del usuario (necesitan user_id).
 _USER_SCOPED_TOOLS = {
+    "get_calendar": tool_get_calendar,
     "get_portfolio": lambda user_id, _input: tool_get_portfolio(user_id),
     "add_to_portfolio": tool_add_to_portfolio,
     "remove_from_portfolio": tool_remove_from_portfolio,
@@ -674,7 +695,10 @@ def run_tool(
         return cached("finmate:cl_indicators", 1800, tool_get_chile_indicators)
 
     if name == "get_us_release_calendar":
-        return cached("finmate:us_releases", 3600, tool_get_us_release_calendar)
+        return tool_get_us_release_calendar()
+
+    if name == "get_earnings_date":
+        return tool_get_earnings_date(tool_input)
 
     if name in _USER_SCOPED_TOOLS:
         if user_id is None:

@@ -3,7 +3,6 @@ Finmate - Tools de macroeconomía para el agente (Etapa A de fuentes).
 
 - get_us_macro: tasa Fed, inflación, desempleo y bonos del Tesoro (FRED).
 - get_chile_indicators: dólar observado, UF, TPM e IPC (Banco Central).
-- get_us_release_calendar: próximas publicaciones importantes (FRED).
 """
 import datetime as dt
 
@@ -47,18 +46,4 @@ def tool_get_chile_indicators(_input: dict = None) -> str:
     for it in data:
         val = f"${_num(it['value'])}" if it["fmt"] == "clp" else f"{_num(it['value'])}%"
         lines.append(f"• {it['label']}: *{val}* ({_fecha(it['date'])})")
-    return "\n".join(lines)
-
-
-def tool_get_us_release_calendar(_input: dict = None) -> str:
-    if not fred.is_configured():
-        return "El calendario de EE.UU. (FRED) todavía no está configurado."
-    rel = fred.get_upcoming_releases(days_ahead=14)
-    if not rel:
-        return "No hay publicaciones importantes de EE.UU. en las próximas dos semanas (o FRED no respondió)."
-    lines = ["🗓️ *Próximos datos de EE.UU.* (14 días)", ""]
-    for r in rel:
-        lines.append(f"• {_fecha(r['date'])}: {r['name']}")
-    lines.append("")
-    lines.append("_Dime 'seguime el CPI_US' (o NFP, FED_RATE…) y te aviso el día antes._")
     return "\n".join(lines)
