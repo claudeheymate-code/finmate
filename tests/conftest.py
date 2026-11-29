@@ -37,6 +37,21 @@ def fake_market(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_calendar_network(monkeypatch):
+    """Los tests no bajan calendarios reales; los que los prueban ponen sus eventos."""
+    from finmate.data_sources import calendars as src
+    from finmate.services import calendar as cal
+
+    for name in ("fetch_fomc", "fetch_bcch", "fetch_ine", "fetch_forexfactory", "fetch_alpha_earnings"):
+        monkeypatch.setattr(src, name, lambda *a, **k: [])
+    for name in ("fetch_fred", "fetch_finnhub_earnings", "fetch_finnhub_range"):
+        monkeypatch.setattr(src, name, lambda *a, **k: [])
+    monkeypatch.setattr(src, "bcch_fallback", lambda: [])
+    monkeypatch.setattr(cal, "OFFICIAL", {k: (lambda: [], v[1]) for k, v in cal.OFFICIAL.items()})
+    monkeypatch.setattr(cal, "_fresh", lambda name, ttl, fetch: fetch() or [])
+
+
+@pytest.fixture(autouse=True)
 def no_premium_network(monkeypatch):
     """Los tests no leen los RSS reales de los grandes medios (los que los prueban usan sus propios datos)."""
     from finmate.data_sources import premium_news

@@ -222,13 +222,18 @@ def test_noticias_con_template_encola(news_state, monkeypatch, tmp_path):
 # ── Recordatorios macro ─────────────────────────────────────────────────
 
 def test_recordatorio_macro_solo_a_seguidores():
+    """El recordatorio del día anterior lleva lo que cada uno sigue (calendario unificado)."""
     from finmate.alerts.macro_alerts import check_macro_reminders
 
     m = FakeMessenger()
-    rel = [{"release_id": 10, "name": "Inflación EE.UU. (IPC)", "date": "2026-11-17"}]
-    followers = {"CPI_US": [(1, "whatsapp:+1")], "NFP": [(2, "whatsapp:+2")]}
-    n = check_macro_reminders(m, today=dt.date(2026, 11, 16), releases=rel, followers=followers)
-    assert n == 1 and m.sent[0][0] == "whatsapp:+1" and "mañana" in m.sent[0][1]
+    day = "2026-11-17"
+    cpi = {"date": day, "local_date": day, "local_time": "10:30", "title": "Inflación EE.UU. (IPC)", "kind": "dato",
+           "country": "US", "code": "CPI_US", "impact": "alta"}
+    follows = {1: {"CPI_US"}, 2: {"NFP"}}
+    users = [(1, "whatsapp:+1", "America/Santiago", ""), (2, "whatsapp:+2", "America/Santiago", "")]
+    n = check_macro_reminders(m, today=dt.date(2026, 11, 16), users=users, workday_enabled=lambda uid: False,
+                              events_for=lambda uid, d, tz: [{**cpi, "mine": "CPI_US" in follows[uid]}])
+    assert n == 1 and m.sent[0][0] == "whatsapp:+1" and "Mañana" in m.sent[0][1]
 
 
 # ── Integración con la DB y el agente ───────────────────────────────────
