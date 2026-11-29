@@ -145,6 +145,31 @@ def _t_premium():
     return len(ok) >= len(res) // 2, detail
 
 
+def _t_calendar():
+    from finmate.services import calendar as cal
+
+    res = cal.refresh_official()
+    parts, ok = [], 0
+    for name, (_f, label) in cal.OFFICIAL.items():
+        v = res.get(name)
+        if isinstance(v, int):
+            ok += 1
+            parts.append(f"{label}: {v} fechas")
+        elif name == "bcch":
+            parts.append(f"{label}: usa las fechas oficiales guardadas ({len(cal.src.bcch_fallback())})")
+        else:
+            parts.append(f"{label}: falla")
+    return ok >= 2, " · ".join(parts)
+
+
+def _t_forexfactory():
+    from finmate.data_sources import calendars
+
+    evs = calendars.fetch_forexfactory()
+    banks = sum(1 for e in evs if e["kind"] == "banco_central")
+    return bool(evs), f"{len(evs)} eventos esta semana ({banks} de bancos centrales)"
+
+
 def _t_claude():
     from config.settings import ANTHROPIC_MODEL_DEFAULT
 
@@ -180,7 +205,7 @@ SOURCES = [
      "url": "https://www.sec.gov/edgar/sec-api-documentation"},
     {"id": "fred", "name": "FRED (Fed de St. Louis)", "kind": "Macro EE.UU.", "env": "FRED_API_KEY", "test": _t_fred,
      "gives": "Datos macro de EE.UU. (tasas, inflación, empleo, PIB) y calendario oficial de publicaciones.",
-     "used_for": "Indicadores macro y recordatorios de publicaciones (IPC, NFP, FOMC).", "plan": "Gratis.",
+     "used_for": "Indicadores macro y fechas oficiales de IPC, empleo, PIB, PCE, ventas minoristas, PPI, JOLTS y confianza del consumidor.", "plan": "Gratis.",
      "url": "https://fred.stlouisfed.org/docs/api/fred/"},
     {"id": "bcch", "name": "Banco Central de Chile", "kind": "Macro Chile", "env": "BCCH_API_TOKEN", "test": _t_bcch,
      "gives": "Dólar observado, UF, TPM e IPC.", "used_for": "Indicadores chilenos.", "plan": "Gratis con registro.",
@@ -190,8 +215,22 @@ SOURCES = [
      "used_for": "Buscar y comparar fondos de cualquier banco, rentabilidad 1 día / 1 mes / año / 12 meses, ranking y «mis fondos».",
      "plan": "Público, sin clave. Publica con 1 día de retraso; el bot baja 1 archivo al día (~700 KB).",
      "url": "https://www.cmfchile.cl/institucional/estadisticas/fm.bpr_menu.php"},
+    {"id": "calendar", "name": "Calendarios oficiales (Fed, Banco Central, INE)", "kind": "Calendario", "env": None,
+     "test": _t_calendar,
+     "gives": "Reuniones de la Fed (y minutas), RPM, IPoM e IEF del Banco Central de Chile, y el calendario del INE "
+              "(IPC, desempleo, comercio, IPI, IPP). Imacec y plazos de resultados de la CMF por regla.",
+     "used_for": "Agenda de la semana (lunes), «hoy» y «mañana» en la jornada, recordatorios y la tool get_calendar.",
+     "plan": "Público, sin clave. Se baja 1 vez al día; si el Banco Central no responde, usa sus fechas oficiales guardadas.",
+     "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"},
+    {"id": "forexfactory", "name": "Forex Factory (calendario de la semana)", "kind": "Calendario", "env": None,
+     "test": _t_forexfactory,
+     "gives": "Datos y decisiones de bancos centrales del mundo de la semana actual, con impacto, pronóstico y dato anterior.",
+     "used_for": "Pronósticos de los datos de EE.UU. y decisiones del BCE, Banco de Inglaterra, Japón, etc.",
+     "plan": "Gratis, sin clave, no oficial. Solo la semana actual; el bot lo consulta 1 vez por hora.",
+     "url": "https://www.forexfactory.com/calendar"},
     {"id": "alpha", "name": "Alpha Vantage", "kind": "Precios y calendario", "env": "ALPHA_VANTAGE_API_KEY", "test": _t_alpha,
-     "gives": "Cotizaciones, calendario de resultados, noticias con sentimiento.", "used_for": "Respaldo del motor de alertas generales.",
+     "gives": "Cotizaciones, calendario de resultados (3 meses), noticias con sentimiento.",
+     "used_for": "Fechas de resultados de las empresas de cada usuario (1 llamada al día) y respaldo de alertas generales.",
      "plan": "Gratis: 25 llamadas/día.", "url": "https://www.alphavantage.co/documentation/"},
     {"id": "podcast", "name": "Primer Click (DF) — RSS", "kind": "Podcast", "env": None, "test": _t_podcast,
      "gives": "Episodios diarios del podcast del Diario Financiero.", "used_for": "Resumen diario del podcast para quienes lo siguen.",
