@@ -209,16 +209,51 @@ def _chile() -> list:
 
 
 def _releases_today() -> list:
+    """Títulos de lo importante que pasa hoy (para la frase del aviso de la mañana)."""
     try:
-        from finmate.data_sources import fred
+        from finmate.services import calendar as cal
 
-        if not fred.is_configured():
-            return []
-        rel = _cached_json("finmate:us_releases_7d", 1800, lambda: fred.get_upcoming_releases(days_ahead=7))
-        today = dt.date.today().isoformat()
-        return [r["name"] for r in rel if r.get("date") == today]
+        today = cal._today(cal.DEFAULT_TZ)
+        return [e["title"] for e in cal.events(today, today, min_impact="alta") if e["local_date"] == today.isoformat()][:6]
     except Exception:  # noqa: BLE001
         return []
+
+
+def _user_tz(user_id: int) -> Optional[str]:
+    try:
+        from finmate.db.models import User, get_session
+
+        s = get_session()
+        try:
+            u = s.get(User, user_id)
+            return getattr(u, "timezone", None) if u else None
+        finally:
+            s.close()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _calendar(user_id: int, edge: str, tz_name: Optional[str] = None) -> dict:
+    """Fechas importantes (services/calendar.py): hoy al inicio, mañana al cierre
+    y, los lunes al inicio, la agenda de la semana."""
+    out = {}
+    try:
+        from finmate.services import calendar as cal
+
+        tz = tz_name or _user_tz(user_id) or cal.DEFAULT_TZ
+        if edge == "start":
+            out["agenda_hoy"] = cal.today_lines(user_id, tz)
+            today = cal._today(tz)
+            if today.weekday() == 0:
+                out["agenda_semana"] = cal.week_agenda(user_id, tz, today=today)
+        else:
+            lines, day = cal.tomorrow_lines(user_id, tz)
+            if lines:
+                out["agenda_manana"] = lines
+                out["agenda_manana_dia"] = day.isoformat()
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"Jornada: no pude armar el calendario: {e}")
+    return out
 
 
 def _portfolio(user_id: int) -> dict:
@@ -237,7 +272,8 @@ def _portfolio(user_id: int) -> dict:
     return {}
 
 
-def gather(user_id: int, edge: str, held: Optional[list] = None, digest: Optional[list] = None) -> dict:
+def gather(user_id: int, edge: str, held: Optional[list] = None, digest: Optional[list] = None,
+           tz_name: Optional[str] = None) -> dict:
     syms, in_portfolio = _user_symbols(user_id)
     facts = {
         "indices": _quotes(INDICES),
@@ -250,8 +286,8 @@ def gather(user_id: int, edge: str, held: Optional[list] = None, digest: Optiona
         "chile": _chile(),
         "noticias_para_ti": list(digest or []),
     }
+    facts.update(_calendar(user_id, edge, tz_name))
     if edge == "start":
-        facts["agenda_hoy"] = _releases_today()
         facts["avisos_fuera_de_horario"] = list(held or [])[:15]
     return facts
 
@@ -304,7 +340,9 @@ def _facts_for_prompt(facts: dict) -> str:
     if p.get("day_pct") is not None:
         lines.append(f"Su portafolio hoy: {p['day_pct']:+.2f}%")
     if facts.get("agenda_hoy"):
-        lines.append("Se publica hoy en EE.UU.: " + ", ".join(facts["agenda_hoy"]))
+        lines.append("Fechas importantes de hoy (van en lista aparte):\n  " + "\n  ".join(facts["agenda_hoy"]))
+    if facts.get("agenda_manana"):
+        lines.append("Fechas importantes de mañana (van en lista aparte):\n  " + "\n  ".join(facts["agenda_manana"]))
     if facts.get("avisos_fuera_de_horario"):
         lines.append(f"Avisos guardados de fuera de horario (van en lista aparte): {len(facts['avisos_fuera_de_horario'])}")
     return "\n".join(lines)
@@ -405,8 +443,14 @@ def bullets(facts: dict, edge: str) -> str:
             rows.append(f"• {t} ({', '.join(m['sources'][:3])})")
         sections.append("🌎 *En los grandes medios*\n" + "\n".join(rows))
 
-    if edge == "start" and facts.get("agenda_hoy"):
-        sections.append("🗓️ *Hoy se publica*\n" + "\n".join(f"• {n}" for n in facts["agenda_hoy"]))
+    if edge == "start" and facts.get("agenda_semana"):
+        sections.append(facts["agenda_semana"])
+    elif edge == "start" and facts.get("agenda_hoy"):
+        sections.append("🗓️ *Hoy*\n" + "\n".join(facts["agenda_hoy"]))
+    if edge == "end" and facts.get("agenda_manana"):
+        day = dt.date.fromisoformat(facts["agenda_manana_dia"])
+        label = "Mañana" if (day - dt.date.today()).days <= 1 else "El lunes"
+        sections.append(f"🗓️ *{label}*\n" + "\n".join(facts["agenda_manana"]))
 
     held_items = facts.get("avisos_fuera_de_horario") or []
     if edge == "start" and held_items:
@@ -591,7 +635,7 @@ def morning_highlight(today: Optional[dt.date] = None) -> str:
         from finmate.agent.orchestrator import ANTHROPIC_MODEL_DEFAULT, _client, _record_usage
 
         if _client is not None and (agenda or news):
-            facts = ("Datos de EE.UU. que se publican hoy: " + ", ".join(agenda) + "\n" if agenda else "") + \
+            facts = ("Fechas importantes de hoy: " + ", ".join(agenda) + "\n" if agenda else "") + \
                     ("Titulares de las últimas horas:\n- " + "\n- ".join(news) if news else "")
             r = _client.messages.create(
                 model=ANTHROPIC_MODEL_DEFAULT, max_tokens=80,

@@ -200,7 +200,8 @@ def run_workday_tick(now: Optional[dt.datetime] = None) -> int:
     from finmate.services.daily_brief import send_brief
 
     sent = load_json(SENT_KEY, {}) or {}
-    cutoff = (dt.date.today() - dt.timedelta(days=4)).isoformat()
+    base = now.date() if now else dt.date.today()          # la fecha del tick, no la del reloj
+    cutoff = (base - dt.timedelta(days=4)).isoformat()
     sent = {k: v for k, v in sent.items() if k.rsplit(":", 1)[-1] >= cutoff or v >= cutoff}
     n = 0
     for uid, phone, tz_name, name in _approved_users():
