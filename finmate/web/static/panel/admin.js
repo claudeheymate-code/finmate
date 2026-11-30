@@ -177,6 +177,16 @@
       <li><div class="grow"><p class="strong">Avisos con plantilla</p><p class="faint small">Los que inicia el bot fuera de la ventana de 24 h; Meta los cobra</p></div><span class="num">${num(wa.template)}${wa.cost_usd != null ? " · " + money(wa.cost_usd, "USD") : ""}</span></li>
       <li><div class="grow"><p class="strong">Fallidos</p><p class="faint small">Mensajes que Meta rechazó</p></div><span class="num ${wa.failed ? "down" : ""}">${num(wa.failed)}</span></li>`;
     const wp = $("#wa-price-in"); if (wp && wa.template_price_usd != null && document.activeElement !== wp) wp.value = wa.template_price_usd;
+    const x = u.x || {};
+    const ux = $("#u-x");
+    if (ux) ux.innerHTML = `
+      <li><div class="grow"><p class="strong">Posts leídos</p><p class="faint small">Posts nuevos de las cuentas seguidas (${num(x.accounts || 0)} cuenta${x.accounts === 1 ? "" : "s"})</p></div><span class="num">${num(x.post_read || 0)}</span></li>
+      <li><div class="grow"><p class="strong">Comentarios leídos</p><p class="faint small">Solo en cuentas con comentarios activados</p></div><span class="num">${num(x.reply_read || 0)}</span></li>
+      <li><div class="grow"><p class="strong">Cuentas agregadas</p><p class="faint small">Se cobra 1 vez por cuenta, al empezar a leerla</p></div><span class="num">${num(x.user_read || 0)}</span></li>
+      <li><div class="grow"><p class="strong">Costo estimado del mes</p><p class="faint small">Tope mensual US$ ${x.budget_usd != null ? Number(x.budget_usd).toFixed(2) : "—"}: al llegar se deja de leer hasta el mes siguiente</p></div><span class="num ${x.budget_usd && x.cost_usd >= x.budget_usd ? "down" : ""}">${money(x.cost_usd || 0, "USD")}</span></li>`;
+    const pr = x.prices || {};
+    const xp = $("#x-price-post"); if (xp && pr.post_read != null && document.activeElement !== xp) xp.value = pr.post_read;
+    const xu = $("#x-price-user"); if (xu && pr.user_read != null && document.activeElement !== xu) xu.value = pr.user_read;
   }
 
   function alertBox(msg) { const m = $("#sf-msg") || $("#us-msg"); if (m) m.innerHTML = box("error-box", msg); }
@@ -201,6 +211,13 @@
       e.preventDefault();
       try { renderUsage(await api("PUT", "/precios", { whatsapp_template_usd: $("#wa-price-in").value })); $("#wa-msg").innerHTML = okMsg("Guardado."); }
       catch (err) { $("#wa-msg").innerHTML = box("error-box", err.message); }
+    });
+    $("#x-price").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const post = $("#x-price-post").value, user = $("#x-price-user").value;
+      const x = {}; if (post !== "") { x.post_read = post; x.reply_read = post; } if (user !== "") x.user_read = user;
+      try { renderUsage(await api("PUT", "/precios", { x })); $("#x-price-msg").innerHTML = okMsg("Guardado."); }
+      catch (err) { $("#x-price-msg").innerHTML = box("error-box", err.message); }
     });
   }
   async function refreshStats() { try { renderCostos(await api("GET", "/resumen")); } catch (e) {} }
@@ -427,7 +444,45 @@
     </tr>`).join("");
     $("#na-when").textContent = d.checked_at ? "Última comprobación en vivo: " + new Date(d.checked_at).toLocaleString("es-CL") : "Aún sin comprobación en vivo (se muestra lo revisado el 26 nov 2026).";
   }
+  function renderX(d) {
+    const st = $("#x-status"); if (!st) return;
+    const u = d.usage || {};
+    const cost = `Este mes: ${num((u.post_read || 0) + (u.reply_read || 0))} posts leídos · ${money(u.cost_usd || 0, "USD")} de ${money(u.budget_usd || 0, "USD")}`;
+    st.innerHTML = !d.configured
+      ? box("warn-box", "Falta la clave: crea una app en console.x.com, compra créditos y carga el «Bearer Token» como X_BEARER_TOKEN en Railway. Mientras tanto no se lee nada ni se cobra nada.")
+      : (d.over_budget ? box("error-box", "Se llegó al tope mensual: no se leen posts hasta el próximo mes. " + cost)
+        : `<span class="st ok">Conectado</span> Se revisa cada ${num(d.poll_minutes)} min. ${cost}`);
+    const tb = $("#x-rows");
+    const rows = d.accounts || [];
+    tb.innerHTML = rows.length ? rows.map((a) => `<tr>
+      <td><p class="cell-title"><a href="https://x.com/${esc(a.handle)}" target="_blank" rel="noopener">@${esc(a.handle)}</a>${a.name ? ` <span class="faint small">${esc(a.name)}</span>` : ""}</p>${a.note ? `<p class="cell-sub">${esc(a.note)}</p>` : ""}${a.error ? `<p class="cell-sub down">${esc(a.error)}</p>` : ""}</td>
+      <td data-label="Comentarios">${a.comments ? "Sí" : "No"}</td>
+      <td class="r" data-label="Posts guardados">${num(a.posts || 0)}${a.replies ? ` <span class="faint small">+ ${num(a.replies)} coment.</span>` : ""}</td>
+      <td class="nowrap" data-label="Última lectura">${a.last_poll ? esc(a.last_poll.replace("T", " ")) + " UTC" : "—"}</td>
+      <td class="r"><button class="btn ghost sm danger" type="button" data-x-del="${esc(a.handle)}">Quitar</button></td></tr>`).join("")
+      : '<tr><td colspan="5" class="empty">Todavía no hay cuentas. Agrega la primera abajo cuando decidas cuáles seguir.</td></tr>';
+    $$("[data-x-del]", tb).forEach((b) => b.addEventListener("click", async () => {
+      try { renderX(await api("DELETE", "/x/cuentas/" + encodeURIComponent(b.dataset.xDel))); } catch (e) { $("#x-msg").innerHTML = box("error-box", e.message); }
+    }));
+  }
+
   function pageFuentes() {
+    live("/x", renderX, (e) => { $("#x-status").innerHTML = box("error-box", e.message); });
+    $("#x-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        renderX(await api("POST", "/x/cuentas", { handle: $("#x-handle").value, note: $("#x-note").value, comments: $("#x-comments").checked }));
+        $("#x-handle").value = ""; $("#x-note").value = ""; $("#x-comments").checked = false; $("#x-msg").innerHTML = okMsg("Agregada.");
+      } catch (err) { $("#x-msg").innerHTML = box("error-box", err.message); }
+    });
+    $("#x-poll").addEventListener("click", async () => {
+      const b = $("#x-poll"); b.disabled = true; $("#x-msg").innerHTML = "Leyendo…";
+      try {
+        const d = await api("POST", "/x/leer"); renderX(d); const r = d.result || {};
+        $("#x-msg").innerHTML = r.skipped ? box("warn-box", "No se leyó: " + r.skipped) : okMsg(`${num(r.posts)} posts y ${num(r.replies)} comentarios nuevos.` + (r.errors && r.errors.length ? " Errores: " + r.errors.join("; ") : ""));
+      } catch (err) { $("#x-msg").innerHTML = box("error-box", err.message); }
+      b.disabled = false;
+    });
     live("/acceso-medios", renderAccess, (e) => { $("#na-table tbody").innerHTML = `<tr><td colspan="4">${box("error-box", e.message)}</td></tr>`; });
     $("#na-check").addEventListener("click", async () => {
       const b = $("#na-check"); b.disabled = true; $("#na-when").textContent = "Comprobando los últimos artículos de cada medio…";
