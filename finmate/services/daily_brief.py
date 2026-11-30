@@ -484,15 +484,18 @@ def send_brief(user_id: int, phone: str, edge: str, name: str = "", tz_name: Opt
     from config.settings import TEMPLATE_MARKET_NOTIFY
     from finmate.services.workday import window_open
 
-    if not TEMPLATE_MARKET_NOTIFY and not window_open(user_id):
+    if not window_open(user_id):
         # WhatsApp no deja escribirle (no escribe hace más de 24 h; Meta lo rechazaba con el
-        # error 131047 y se perdía). No se toca nada de lo guardado: el resumen se arma con
-        # todo lo acumulado apenas vuelva a escribir.
+        # error 131047 y se perdía). De lunes a viernes, al inicio de la jornada, va la
+        # plantilla de buenos días (gancho para que responda y se abra la ventana); el
+        # resumen se arma con todo lo acumulado apenas responda.
         if edge == "start" and _send_morning_template(user_id, phone, name, tz_name):
             _mark_brief_pending(user_id, edge, via="template")
             logger.info(f"Jornada: aviso diario (plantilla) enviado al usuario {user_id}; "
                         "el resumen sale cuando responda")
             return True
+        if TEMPLATE_MARKET_NOTIFY:
+            return _build_and_send(user_id, phone, edge, name, tz_name)
         _mark_brief_pending(user_id, edge)
         logger.info(f"Jornada: resumen de {'inicio' if edge == 'start' else 'cierre'} para el usuario {user_id} "
                     "pendiente: no escribe hace más de 24 h (se lo mando cuando vuelva a escribir)")
