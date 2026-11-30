@@ -210,6 +210,18 @@ def run_news_alert_check():
         logger.error(f"Error en alertas de noticias (no afecta el resto del bot): {e}")
 
 
+def run_x_poll():
+    """Job: posts nuevos de las cuentas de X elegidas (no hace nada sin token o sin cuentas)."""
+    try:
+        from finmate.services.x_feed import poll
+
+        res = poll()
+        if res.get("posts") or res.get("replies") or res.get("errors"):
+            logger.info(f"X: {res}")
+    except Exception as e:
+        logger.error(f"Error leyendo X (no afecta el resto del bot): {e}")
+
+
 def run_calendar_refresh():
     """Job diario: baja los calendarios oficiales (Fed, Banco Central, INE)."""
     try:
@@ -323,6 +335,17 @@ def start_scheduler():
         IntervalTrigger(minutes=settings.NEWS_CHECK_INTERVAL_MINUTES),
         id="news_alert_check",
         name="Alertas de noticias por usuario",
+        replace_existing=True,
+    )
+
+    # X: posts nuevos de las cuentas elegidas, cada X_POLL_MINUTES
+    from config.settings import X_POLL_MINUTES
+    scheduler.add_job(
+        run_x_poll,
+        "interval",
+        minutes=max(15, X_POLL_MINUTES),
+        id="x_poll",
+        name="Posts de X",
         replace_existing=True,
     )
 

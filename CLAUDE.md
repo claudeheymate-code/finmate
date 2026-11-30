@@ -837,3 +837,21 @@ cuando el usuario escribe, `webhook` llama `daily_brief.deliver_pending_brief` �
   (con la ventana abierta llega el resumen completo). Al responder, llega el resumen. `send_brief` ahora le da
   prioridad aunque también esté `TEMPLATE_MARKET_NOTIFY`. Variable en Railway:
   `META_TEMPLATE_MORNING_BRIEF=finmate_buenos_dias`.
+
+## 29 nov 2026 (noche) — Lectura de X (Twitter), lista para activar
+
+- **Estado:** código listo y desplegado, **apagado** hasta que Joaco (1) cree la app en console.x.com, compre
+  créditos y cargue `X_BEARER_TOKEN` en Railway, y (2) agregue cuentas en Admin → Fuentes → "Cuentas de X".
+  Sin token o sin cuentas el job no hace nada y no cobra nada.
+- **Costos (X, pago por uso, oct 2026):** US$ 0,005 por post o comentario leído, US$ 0,010 por cuenta (se
+  resuelve @cuenta → id una sola vez). Volver a pedir un post otro día se cobra de nuevo → se usa `since_id` y
+  cada post se guarda en la tabla `x_posts` (30 días). Tope `X_MONTHLY_BUDGET_USD` (default 5): al llegar se
+  pausa hasta el mes siguiente. Consumo en kv `usage:x:<AAAA-MM>` (`usage.record_x`), visible en Admin → Costos
+  ("X (Twitter)", precios editables en `admin:prices.x`) y sumado al costo promedio por usuario.
+- **Código:** `data_sources/x_posts.py` (API v2: `/users/by/username`, `/users/:id/tweets` sin reposts ni
+  respuestas, `/tweets/search/recent` con `conversation_id:` para comentarios, `/usage/tweets` para "Probar"),
+  `services/x_feed.py` (cuentas en kv `x:accounts`, `poll()`, `recent()`, `mentions()`, `status()`),
+  `agent/x_tools.py` (tool `get_x_posts`: solo lee lo guardado, sin costo), job `x_poll` cada
+  `X_POLL_MINUTES` (mín. 15), sección "🐦 En X" en el resumen de inicio (posts que mencionan los activos del
+  usuario). Comentarios: solo cuentas con la casilla activada, posts de 1-24 h con respuestas, máx.
+  `X_REPLIES_PER_POST`, una vez por post. Tests: `tests/test_x.py` (8). Suite 274/274.
