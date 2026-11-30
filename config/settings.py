@@ -66,6 +66,12 @@ BCCH_API_TOKEN = _key("BCCH_API_TOKEN")
 # por eso se consulta como máximo cada MARKETAUX_MIN_INTERVAL_MINUTES.
 MARKETAUX_API_KEY = _key("MARKETAUX_API_KEY")
 MARKETAUX_MIN_INTERVAL_MINUTES = int(os.getenv("MARKETAUX_MIN_INTERVAL_MINUTES", "20"))
+# X (Twitter), API v2 pago por uso: posts de las cuentas que se elijan en Admin → Fuentes.
+# Sin X_BEARER_TOKEN no se lee nada ni se cobra nada.
+X_BEARER_TOKEN = _key("X_BEARER_TOKEN")
+X_POLL_MINUTES = int(os.getenv("X_POLL_MINUTES", "60"))            # cada cuánto se buscan posts nuevos
+X_MONTHLY_BUDGET_USD = float(os.getenv("X_MONTHLY_BUDGET_USD", "5"))  # tope: al llegar, se pausa hasta el mes siguiente
+X_REPLIES_PER_POST = int(os.getenv("X_REPLIES_PER_POST", "10"))    # comentarios por post (solo cuentas con comentarios)
 # Cada cuántos minutos se buscan noticias de los activos de cada usuario.
 NEWS_CHECK_INTERVAL_MINUTES = int(os.getenv("NEWS_CHECK_INTERVAL_MINUTES", "3"))
 # Máximo de avisos de noticias por usuario por día (evita saturar WhatsApp).
