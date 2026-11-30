@@ -401,6 +401,28 @@ class AlertLog(Base):
     sent_at = Column(DateTime, default=dt.datetime.utcnow, nullable=False, index=True)
 
 
+class XPost(Base):
+    """Posts y comentarios de X ya leídos (cada uno se paga una sola vez)."""
+
+    __tablename__ = "x_posts"
+
+    id = Column(String(32), primary_key=True)            # id del post en X
+    username = Column(String(60), nullable=False, index=True)   # autor
+    account = Column(String(60), nullable=False, index=True)    # cuenta seguida a la que pertenece
+    kind = Column(String(10), nullable=False, default="post")   # "post" | "reply"
+    parent_id = Column(String(32), nullable=True, index=True)   # post al que responde
+    text = Column(Text, nullable=False)
+    url = Column(String(200), nullable=True)
+    links = Column(Text, nullable=True)                   # JSON con los links del post
+    created_at = Column(DateTime, nullable=True, index=True)
+    fetched_at = Column(DateTime, nullable=False)
+    likes = Column(Integer, default=0)
+    reposts = Column(Integer, default=0)
+    replies = Column(Integer, default=0)
+    views = Column(Integer, nullable=True)
+    replies_fetched = Column(Boolean, default=False)
+
+
 class FundQuote(Base):
     """Valor cuota diario de cada serie de fondo mutuo chileno (fuente: CMF).
 
