@@ -216,3 +216,34 @@ def test_parametro_de_plantilla_limpio():
 
     assert _clean_param("*Nvidia*  presenta\nresultados.", 90) == "Nvidia presenta resultados"
     assert len(_clean_param("x" * 200, 90)) == 90
+
+
+def test_buenos_dias_tiene_prioridad_aunque_haya_plantilla_de_avisos(window_closed, monkeypatch):
+    """Ventana cerrada, lunes a viernes al inicio: va la plantilla de buenos días
+    (no el aviso de mercado), aunque las dos estén configuradas."""
+    from finmate.services import daily_brief
+
+    monkeypatch.setattr("config.settings.TEMPLATE_MARKET_NOTIFY", "finmate_market_notify")
+    monkeypatch.setattr("config.settings.META_TEMPLATE_MORNING_BRIEF", "finmate_buenos_dias")
+    monkeypatch.setattr(daily_brief, "morning_highlight", lambda today=None: "decide la Fed")
+    _weekday(monkeypatch, 3)                                        # jueves
+    u = _user()
+    m = TemplateMessenger()
+    monkeypatch.setattr("finmate.whatsapp.messenger.WhatsAppMessenger", lambda: m)
+    assert daily_brief.send_brief(u.id, u.phone, "start") is True
+    assert [t[1] for t in m.templates] == ["finmate_buenos_dias"] and m.sent == []
+
+
+def test_ventana_abierta_no_manda_plantilla(monkeypatch):
+    """Con la ventana abierta llega el resumen completo, sin plantilla."""
+    from finmate.agent import orchestrator
+    from finmate.services import daily_brief
+
+    monkeypatch.setattr("config.settings.META_TEMPLATE_MORNING_BRIEF", "finmate_buenos_dias")
+    monkeypatch.setattr(orchestrator, "_client", None)
+    _weekday(monkeypatch, 1)                                        # martes
+    u = _user()
+    m = TemplateMessenger()
+    monkeypatch.setattr("finmate.whatsapp.messenger.WhatsAppMessenger", lambda: m)
+    assert daily_brief.send_brief(u.id, u.phone, "start") is True
+    assert m.templates == [] and m.sent[-1][1].startswith("☀️ *Inicio de jornada*")
