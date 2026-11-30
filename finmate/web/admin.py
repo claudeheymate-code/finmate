@@ -256,9 +256,17 @@ def _usage_with_costs(month: str = None) -> dict:
     wa_cost = None
     if prices["whatsapp_template_usd"] is not None:
         wa_cost = round((wa.get("template", 0) or 0) * float(prices["whatsapp_template_usd"]), 4)
+    try:
+        from finmate.services import x_feed
+
+        xu = x_feed.month_usage(u["month"])
+        xu["accounts"] = len(x_feed.accounts())
+    except Exception:  # noqa: BLE001
+        xu = {"post_read": 0, "reply_read": 0, "user_read": 0, "cost_usd": 0.0, "accounts": 0}
     return {"month": u["month"], "claude": models, "claude_cost_usd": round(total, 4), "claude_cost_complete": known,
             "whatsapp": {"text": wa.get("text", 0), "template": wa.get("template", 0), "failed": wa.get("failed", 0),
-                         "cost_usd": wa_cost, "template_price_usd": prices["whatsapp_template_usd"]}}
+                         "cost_usd": wa_cost, "template_price_usd": prices["whatsapp_template_usd"]},
+            "x": xu}
 
 
 @admin_bp.get("/api/resumen")
@@ -366,8 +374,57 @@ def api_prices():
             p["whatsapp_template_usd"] = None if v in (None, "") else max(0.0, float(v))
         except (TypeError, ValueError):
             return _err("Precio de plantilla inválido.")
+    if isinstance(b.get("x"), dict):
+        cur = p.setdefault("x", {})
+        for k in ("post_read", "reply_read", "user_read"):
+            if k in b["x"]:
+                try:
+                    cur[k] = max(0.0, float(b["x"][k]))
+                except (TypeError, ValueError):
+                    return _err("Precio de X inválido.")
     save_json(PRICES_KEY, p)
     return jsonify(_usage_with_costs())
+
+
+# ── API: cuentas de X ───────────────────────────────────────────────────
+
+@admin_bp.get("/api/x")
+@admin_api
+def api_x():
+    from finmate.services import x_feed
+
+    return jsonify(x_feed.status())
+
+
+@admin_bp.post("/api/x/cuentas")
+@admin_api
+def api_x_add():
+    from finmate.services import x_feed
+
+    b = _body()
+    try:
+        x_feed.add_account(b.get("handle") or "", comments=bool(b.get("comments")), note=b.get("note") or "")
+    except ValueError as e:
+        return _err(str(e))
+    return jsonify(x_feed.status())
+
+
+@admin_bp.delete("/api/x/cuentas/<handle>")
+@admin_api
+def api_x_remove(handle):
+    from finmate.services import x_feed
+
+    x_feed.remove_account(handle)
+    return jsonify(x_feed.status())
+
+
+@admin_bp.post("/api/x/leer")
+@admin_api
+def api_x_poll():
+    from finmate.services import x_feed
+
+    res = x_feed.poll()
+    return jsonify({**x_feed.status(), "result": res})
 
 
 # ── API: usuarios ───────────────────────────────────────────────────────
@@ -472,7 +529,7 @@ def _add_costs(rows: list) -> dict:
 
     # Promedio del mes con TODO el consumo (incluye lo que se midió antes del detalle por usuario)
     g = _usage_with_costs()
-    month_total = (g["claude_cost_usd"] or 0) + (g["whatsapp"]["cost_usd"] or 0)
+    month_total = (g["claude_cost_usd"] or 0) + (g["whatsapp"]["cost_usd"] or 0) + ((g.get("x") or {}).get("cost_usd") or 0)
     month_msgs = sum(r["month_messages"] for r in rows)
     avg_msg = (month_total / month_msgs) if month_msgs else None
     approved = [r for r in rows if r["status"] == "approved"]
