@@ -10,6 +10,20 @@
     <tbody><tr><td colspan="4" class="empty">Cargando…</td></tr></tbody></table></div>
   <p class="faint small" id="na-when" style="margin-top:8px"></p>
 </section>
+<section class="card glass" id="x-card">
+  <div class="card-head"><div><h2>Cuentas de X</h2>
+    <p id="x-sub">Cuentas de X (Twitter) cuyos posts lee el bot. Cada post se paga una vez (US$ 0,005); los comentarios, solo en las cuentas donde los actives.</p></div>
+    <button class="btn ghost sm" type="button" id="x-poll" title="Busca ahora los posts nuevos (cobra los que encuentre)">Leer ahora</button></div>
+  <p class="small" id="x-status" style="margin-top:8px"></p>
+  <div class="table-wrap" style="margin-top:10px"><table class="admin-table stack">
+    <thead><tr><th>Cuenta</th><th>Comentarios</th><th class="r">Posts guardados</th><th>Última lectura</th><th></th></tr></thead>
+    <tbody id="x-rows"><tr><td colspan="5" class="empty">Cargando…</td></tr></tbody></table></div>
+  <form id="x-form" class="inline-form" style="margin-top:12px">
+    <div class="field"><label for="x-handle">@cuenta</label><input id="x-handle" placeholder="ej: @federalreserve" maxlength="60" autocomplete="off"></div>
+    <div class="field"><label for="x-note">Nota (opcional)</label><input id="x-note" maxlength="140" placeholder="por qué se sigue"></div>
+    <label class="check"><input id="x-comments" type="checkbox"> Leer comentarios</label>
+    <button class="btn" type="submit">Agregar</button><span id="x-msg"></span></form>
+</section>
 <section class="src-grid" id="src-grid"><p class="empty">Cargando…</p></section>
 <section class="card glass" id="cmf-import">
   <div class="card-head"><div><h2>Importar Excel de la CMF (fondos mutuos)</h2>
