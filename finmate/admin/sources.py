@@ -170,6 +170,19 @@ def _t_forexfactory():
     return bool(evs), f"{len(evs)} eventos esta semana ({banks} de bancos centrales)"
 
 
+def _t_x():
+    from finmate.data_sources import x_posts
+    from finmate.services import x_feed
+
+    if not x_posts.configured():
+        return False, "Falta X_BEARER_TOKEN en Railway (console.x.com → tu app → Keys and tokens)"
+    x_posts.usage_api()   # no cobra
+    n = len(x_feed.accounts())
+    u = x_feed.month_usage()
+    return True, (f"Conectado · {n} cuenta(s) · este mes {u['post_read'] + u['reply_read']} posts leídos "
+                  f"(US$ {u['cost_usd']:.2f} de US$ {u['budget_usd']:.2f})")
+
+
 def _t_claude():
     from config.settings import ANTHROPIC_MODEL_DEFAULT
 
@@ -222,6 +235,12 @@ SOURCES = [
      "used_for": "Agenda de la semana (lunes), «hoy» y «mañana» en la jornada, recordatorios y la tool get_calendar.",
      "plan": "Público, sin clave. Se baja 1 vez al día; si el Banco Central no responde, usa sus fechas oficiales guardadas.",
      "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"},
+    {"id": "x", "name": "X (Twitter)", "kind": "Redes sociales", "env": "X_BEARER_TOKEN", "test": _t_x,
+     "gives": "Posts (y si se activa, comentarios) de las cuentas elegidas en «Cuentas de X», más abajo.",
+     "used_for": "Tool get_x_posts, «En X» en el resumen de inicio (lo que menciona los activos de cada usuario).",
+     "plan": "Pago por uso: US$ 0,005 por post o comentario leído, US$ 0,010 por cuenta al agregarla. "
+             "Cada post se lee una sola vez. Tope mensual X_MONTHLY_BUDGET_USD (por defecto US$ 5).",
+     "url": "https://docs.x.com/x-api/getting-started/pricing"},
     {"id": "forexfactory", "name": "Forex Factory (calendario de la semana)", "kind": "Calendario", "env": None,
      "test": _t_forexfactory,
      "gives": "Datos y decisiones de bancos centrales del mundo de la semana actual, con impacto, pronóstico y dato anterior.",
