@@ -3,6 +3,7 @@ Consumo del sistema medido por el propio bot (panel admin → Costos).
 
 - Claude: tokens de entrada/salida por modelo y por mes (sale de
   `response.usage` de cada llamada al modelo).
+- X: posts, comentarios y usuarios leídos por mes (X cobra por recurso).
 - WhatsApp: mensajes enviados por mes, separados en texto libre (respuestas,
   gratis dentro de la ventana de 24 h) y plantillas (avisos que inicia el bot,
   que Meta cobra), más los fallidos.
@@ -103,6 +104,12 @@ def record_whatsapp(kind: str, ok: bool, to=None) -> None:
         _bump(f"usage:users:{_month()}", [who, "wa"], {key: 1})
 
 
+def record_x(kind: str, n: int = 1) -> None:
+    """X (API pago por uso): kind = "post_read" | "reply_read" | "user_read" (recursos devueltos)."""
+    if n:
+        _bump(f"usage:x:{_month()}", [], {kind: n, "requests": 1})
+
+
 def get_user_usage(month: str = None) -> dict:
     from finmate.db.state_store import load_json
 
@@ -123,4 +130,5 @@ def get_usage(month: str = None) -> dict:
         "month": m,
         "claude": load_json(f"usage:claude:{m}", {}) or {},
         "whatsapp": load_json(f"usage:whatsapp:{m}", {}) or {},
+        "x": load_json(f"usage:x:{m}", {}) or {},
     }

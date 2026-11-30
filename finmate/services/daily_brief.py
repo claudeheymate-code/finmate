@@ -233,6 +233,20 @@ def _user_tz(user_id: int) -> Optional[str]:
         return None
 
 
+def _x_mentions(syms: list) -> list:
+    """Posts de X (cuentas que sigue Finmate) que mencionan los activos del usuario.
+    Solo lee lo guardado: no cuesta nada extra."""
+    try:
+        from finmate.services import x_feed
+
+        if not x_feed.accounts():
+            return []
+        return [{"user": p["username"], "text": x_feed.short(p, 160), "url": p["url"], "likes": p["likes"]}
+                for p in x_feed.mentions(syms, limit=3)]
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def _calendar(user_id: int, edge: str, tz_name: Optional[str] = None) -> dict:
     """Fechas importantes (services/calendar.py): hoy al inicio, mañana al cierre
     y, los lunes al inicio, la agenda de la semana."""
@@ -282,6 +296,7 @@ def gather(user_id: int, edge: str, held: Optional[list] = None, digest: Optiona
         "noticias_de_mis_activos": _symbol_news(syms),
         "noticias_del_mercado": _general_news(),
         "grandes_medios": _media_stories(),
+        "en_x": _x_mentions(syms),
         "portafolio": _portfolio(user_id),
         "chile": _chile(),
         "noticias_para_ti": list(digest or []),
@@ -332,6 +347,9 @@ def _facts_for_prompt(facts: dict) -> str:
         lines.append("Lo que más cubren los grandes medios (WSJ, Bloomberg, FT, The Economist, Reuters, CNBC, DF):\n  - " +
                      "\n  - ".join(f"{m['title']}" + (f" — {m['summary'][:160]}" if m.get("summary") else "") +
                                    f" ({', '.join(m['sources'])})" for m in media))
+    if facts.get("en_x"):
+        lines.append("Posts en X que mencionan sus activos (son opiniones):\n  - " +
+                     "\n  - ".join(f"@{x['user']}: {x['text']}" for x in facts["en_x"]))
     mine = [d for d in facts.get("noticias_para_ti") or [] if (d.get("level") or 2) >= 2]
     if mine:
         lines.append("Noticias guardadas para su resumen (le importan; van en lista aparte):\n  - " +
@@ -442,6 +460,9 @@ def bullets(facts: dict, edge: str) -> str:
             t = t if len(t) <= 120 else t[:119] + "…"
             rows.append(f"• {t} ({', '.join(m['sources'][:3])})")
         sections.append("🌎 *En los grandes medios*\n" + "\n".join(rows))
+
+    if facts.get("en_x"):
+        sections.append("🐦 *En X*\n" + "\n".join(f"• @{x['user']}: {x['text']} {x['url']}" for x in facts["en_x"]))
 
     if edge == "start" and facts.get("agenda_semana"):
         sections.append(facts["agenda_semana"])
