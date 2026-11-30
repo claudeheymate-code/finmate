@@ -40,6 +40,7 @@ from finmate.agent.calendar_tools import (
     tool_get_earnings_date,
     tool_get_us_release_calendar,
 )
+from finmate.agent.x_tools import tool_get_x_posts
 from finmate.agent.macro_tools import (
     tool_get_chile_indicators,
     tool_get_us_macro,
@@ -391,6 +392,15 @@ TOOLS = [
             "solo_lo_mio": {"type": "boolean", "description": "Solo lo que el usuario tiene o sigue."}}},
     },
     {
+        "name": "get_x_posts",
+        "description": "Posts recientes de las cuentas de X (Twitter) que sigue Finmate (las elige el administrador), con likes, reposts y link; opcionalmente los comentarios más relevantes. Usar cuando pregunten qué se dice en X/Twitter, qué publicó una cuenta, o para complementar noticias de una empresa (buscar por ticker o nombre).",
+        "input_schema": {"type": "object", "properties": {
+            "cuenta": {"type": "string", "description": "@cuenta específica (opcional)"},
+            "buscar": {"type": "string", "description": "Palabras a buscar, ej. 'NVDA' o 'Fed' (opcional)"},
+            "horas": {"type": "integer", "description": "Ventana hacia atrás en horas (1-168). Por defecto 24."},
+            "comentarios": {"type": "boolean", "description": "Incluir comentarios destacados (si se leyeron)."}}},
+    },
+    {
         "name": "get_earnings_date",
         "description": "Cuándo presenta resultados una empresa (fecha, si es antes de la apertura o después del cierre, y EPS esperado). Usar para '¿cuándo reporta Apple?'.",
         "input_schema": {"type": "object", "properties": {"symbol": {"type": "string", "description": "Ticker, ej. AAPL"}},
@@ -699,6 +709,9 @@ def run_tool(
 
     if name == "get_earnings_date":
         return tool_get_earnings_date(tool_input)
+
+    if name == "get_x_posts":
+        return tool_get_x_posts(tool_input)
 
     if name in _USER_SCOPED_TOOLS:
         if user_id is None:
