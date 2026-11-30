@@ -828,3 +828,12 @@ cuando el usuario escribe, `webhook` llama `daily_brief.deliver_pending_brief` �
 - Admin → Fuentes: "Calendarios oficiales" y "Forex Factory" con "Probar".
 - Arreglado de paso: `run_workday_tick` limpiaba con la fecha del reloj y no la del tick (test que fallaba solo).
 - Tests: `tests/test_calendario.py` (12). Suite 264/264.
+
+## 29 nov 2026 (noche) — Plantilla de buenos días activa
+
+- Meta aprobó `finmate_buenos_dias` (Utilidad, es): "Aviso de tu cuenta Finmate: {{1}}, tu resumen de inicio de
+  jornada de hoy ya está disponible ({{2}})…". {{1}} = nombre, {{2}} = `morning_highlight()` (≤80 caracteres).
+- Se manda **lunes a viernes, al inicio de la jornada de cada usuario, solo si la ventana de 24 h está cerrada**
+  (con la ventana abierta llega el resumen completo). Al responder, llega el resumen. `send_brief` ahora le da
+  prioridad aunque también esté `TEMPLATE_MARKET_NOTIFY`. Variable en Railway:
+  `META_TEMPLATE_MORNING_BRIEF=finmate_buenos_dias`.
