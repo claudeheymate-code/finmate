@@ -300,6 +300,32 @@ class SecurityEvent(Base):
     last_seen = Column(DateTime, default=dt.datetime.utcnow, nullable=False)
 
 
+class LoginCode(Base):
+    """Código de ingreso al panel, uno por número (ver finmate/web/login_codes.py)."""
+
+    __tablename__ = "login_codes"
+
+    phone = Column(String(32), primary_key=True)
+    code_hash = Column(String(64), nullable=True)          # None = usado, anulado o agotado
+    created_at = Column(DateTime, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    attempts = Column(Integer, nullable=False, default=0)
+    day = Column(String(10), nullable=False)               # día (UTC) al que corresponde sent_today
+    sent_today = Column(Integer, nullable=False, default=0)
+
+
+class WebSession(Base):
+    """Sesión abierta del panel o del admin (ver finmate/web/sessions.py)."""
+
+    __tablename__ = "web_sessions"
+
+    id = Column(String(64), primary_key=True)              # hash del identificador de la cookie
+    kind = Column(String(10), nullable=False)              # user | admin
+    subject = Column(String(160), nullable=False, index=True)
+    created_at = Column(DateTime, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+
+
 class KVState(Base):
     """Estado JSON de los avisos (dedup y colas), ver finmate/db/state_store.py."""
 
@@ -487,11 +513,13 @@ def _ensure_engine() -> None:
                 "(ver plan, decisión 02) y agrega la variable en Railway."
             )
         if DATABASE_URL.startswith("sqlite"):
-            _engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+            _engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False},
+                                    hide_parameters=True)
         else:
             _engine = create_engine(
                 DATABASE_URL, pool_pre_ping=True, pool_size=5, max_overflow=5,
                 pool_recycle=300, connect_args={"connect_timeout": 10},
+                hide_parameters=True,       # los errores de la base no copian datos personales al log
             )
         _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
 
