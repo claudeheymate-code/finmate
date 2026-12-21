@@ -49,15 +49,20 @@ def _cached(key: str, ttl: int, fn):
 # ── Texto de un artículo ────────────────────────────────────────────────
 
 def _fetch_html(url: str) -> str:
-    with httpx.Client(timeout=TIMEOUT, follow_redirects=True,
-                      headers={"User-Agent": UA, "Accept-Language": "es-CL,es;q=0.9,en;q=0.8"}) as c:
-        r = c.get(url)
-        if r.status_code != 200 or len(r.content) > MAX_HTML_BYTES:
-            return ""
-        ctype = r.headers.get("content-type", "")
-        if "html" not in ctype and "xml" not in ctype:
-            return ""
-        return r.text
+    from finmate.security.links import safe_client      # solo direcciones públicas, también al redirigir
+
+    with safe_client(timeout=TIMEOUT, follow_redirects=True,
+                     headers={"User-Agent": UA, "Accept-Language": "es-CL,es;q=0.9,en;q=0.8"}) as c:
+        with c.stream("GET", url) as r:
+            ctype = r.headers.get("content-type", "")
+            if r.status_code != 200 or ("html" not in ctype and "xml" not in ctype):
+                return ""
+            body = bytearray()
+            for chunk in r.iter_bytes():
+                body += chunk
+                if len(body) > MAX_HTML_BYTES:          # se corta sin bajar el resto
+                    return ""
+            return bytes(body).decode(r.charset_encoding or "utf-8", errors="replace")
 
 
 _PAYWALL_RE = re.compile(r'"isAccessibleForFree"\s*:\s*"?(false|False|FALSE)"?')
