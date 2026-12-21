@@ -21,7 +21,18 @@ def _payload(text="hola", msg_id="wamid.1", frm="56912345678", mtype="text", med
 
 @pytest.fixture
 def anon(app):
-    return app.test_client()
+    """Cliente que firma los JSON como Meta (sin firma válida, el webhook rechaza todo)."""
+    from flask.testing import FlaskClient
+
+    class Firmado(FlaskClient):
+        def post(self, *a, **kw):
+            if "json" in kw:
+                body = json.dumps(kw.pop("json")).encode()
+                sig = hmac.new(meta_cloud.META_APP_SECRET.encode(), body, hashlib.sha256).hexdigest()
+                kw.update(data=body, content_type="application/json", headers={"X-Hub-Signature-256": "sha256=" + sig})
+            return super().post(*a, **kw)
+
+    return Firmado(app, app.response_class)
 
 
 @pytest.fixture
@@ -29,7 +40,8 @@ def captured(monkeypatch):
     sent = {"posts": [], "handled": []}
     monkeypatch.setattr(meta_cloud, "META_WHATSAPP_TOKEN", "tok")
     monkeypatch.setattr(meta_cloud, "META_PHONE_NUMBER_ID", "123")
-    monkeypatch.setattr(meta_cloud, "META_APP_SECRET", "")
+    monkeypatch.setattr(meta_cloud, "META_APP_SECRET", "secreto-de-prueba")
+    monkeypatch.setattr(webhook, "_has_access", lambda phone: True)
 
     class R:
         status_code = 200
@@ -160,7 +172,7 @@ def test_formulario_falso_se_rechaza(anon, monkeypatch):
 
 def test_estado_fallido_queda_en_el_log(anon, captured, caplog):
     st = {"object": "whatsapp_business_account", "entry": [{"changes": [{"value": {"statuses": [
-        {"id": "x", "status": "failed", "recipient_id": "56954161465",
+        {"id": "x", "status": "failed", "recipient_id": "56911110099",
          "errors": [{"code": 131030, "title": "Recipient phone number not in allowed list"}]}]}}]}]}
     with caplog.at_level("WARNING"):
         assert anon.post("/whatsapp/webhook", json=st).status_code == 200
@@ -191,7 +203,7 @@ def test_revision_al_arrancar(monkeypatch, caplog):
 
 
 def test_mensaje_de_prueba_al_arrancar(monkeypatch, captured):
-    monkeypatch.setattr(meta_cloud, "META_TEST_RECIPIENT", "+56 9 5416 1465")
+    monkeypatch.setattr(meta_cloud, "META_TEST_RECIPIENT", "+56911110099")
     monkeypatch.setattr(meta_cloud, "META_WABA_ID", "")
     monkeypatch.setattr(meta_cloud, "META_REGISTER_PIN", "")
 
@@ -202,4 +214,4 @@ def test_mensaje_de_prueba_al_arrancar(monkeypatch, captured):
     monkeypatch.setattr(meta_cloud.httpx, "get", lambda url, **k: G())
     meta_cloud.startup_check()
     t = captured["posts"][-1][1]
-    assert t["to"] == "56954161465" and t["template"]["name"] == "hello_world" and t["template"]["language"]["code"] == "en_US"
+    assert t["to"] == "56911110099" and t["template"]["name"] == "hello_world" and t["template"]["language"]["code"] == "en_US"

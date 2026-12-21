@@ -129,7 +129,9 @@ def test_numero_nuevo_queda_pendiente_y_se_aprueba(admin, monkeypatch):
     assert "Correo" in csv_text and "pedro@correo.cl" in csv_text
 
     # Sin acceso no puede pedir código para el panel.
-    assert admin.post("/api/auth/request-code", json={"phone": "+56988880001"}, headers=H).status_code == 403
+    antes = len(sent)            # pendiente: misma respuesta que cualquiera, pero sin código
+    assert admin.post("/api/auth/request-code", json={"phone": "+56988880001"}, headers=H).status_code == 200
+    assert len(sent) == antes
 
     r = admin.post(f"/admin/api/usuarios/{req['id']}/acceso", json={"action": "approve"}, headers=H)
     assert r.status_code == 200 and r.get_json()["status"] == "approved"
