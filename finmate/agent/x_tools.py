@@ -4,6 +4,7 @@ siguen desde Admin → Fuentes. Lee solo lo ya guardado: no genera costo en X.
 """
 import datetime as dt
 
+from finmate.security import links
 from finmate.services import x_feed
 
 
@@ -30,6 +31,7 @@ def tool_get_x_posts(tool_input: dict = None) -> str:
     if not posts:
         who = f"@{account.lstrip('@')}" if account else "las cuentas seguidas"
         return f"No hay posts de {who} en las últimas {hours} h" + (f" que mencionen «{query}»." if query else ".")
+    links.allow(p["url"] for p in posts)
     lines = [f"🐦 *Posts en X* (últimas {hours} h)"]
     for p in posts:
         lines.append(f"\n• *@{p['username']}* · {_ago(p['created_at'])} · ❤️ {p['likes']} 🔁 {p['reposts']}\n"
