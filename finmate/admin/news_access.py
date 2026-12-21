@@ -93,11 +93,13 @@ def _classify(results: list[str]) -> str:
 def _check_one(entry: dict, articles: int = 3) -> dict:
     from finmate.data_sources import premium_news
 
+    from finmate.security.links import safe_client
+
     feed = next((f for f in premium_news.FEEDS if f["id"] == entry["feed"]), None)
     if not feed:
         return {"id": entry["id"], "access": entry["access"], "checked": False}
     try:
-        with httpx.Client(timeout=12, headers=HEADERS, follow_redirects=True) as client:
+        with safe_client(timeout=12, headers=HEADERS, follow_redirects=True) as client:
             items = premium_news.fetch_feed(feed, client)
             links = [i["url"] for i in items if i.get("url")][:articles]
             results = [_probe_article(client, u) for u in links]
