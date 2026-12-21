@@ -44,13 +44,14 @@ TITLES = {
 
 
 def client_ip() -> Optional[str]:
-    """IP real del visitante (Railway pasa la original en X-Forwarded-For)."""
+    """IP real del visitante. Railway pone siempre X-Real-IP y reemplaza la que mande
+    el visitante; X-Forwarded-For queda solo de respaldo."""
     try:
         from flask import has_request_context, request
 
         if not has_request_context():
             return None
-        fwd = request.headers.get("X-Forwarded-For", "")
+        fwd = request.headers.get("X-Real-IP") or request.headers.get("X-Forwarded-For", "")
         ip = fwd.split(",")[0].strip() if fwd else (request.remote_addr or "")
         return ip[:64] or None
     except Exception:  # noqa: BLE001
