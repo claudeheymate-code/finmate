@@ -117,6 +117,9 @@ def tool_explain_movement(tool_input: dict) -> str:
 
     news = _get_news(symbol)
     if news:
+        from finmate.security import links
+
+        links.allow(item.get("url") for item in news)
         lines.append("*Noticias recientes:*")
         for item in news:
             headline = item.get("headline", "").strip()

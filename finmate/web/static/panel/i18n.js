@@ -51,6 +51,7 @@
     "Finmate — Entrar": "Finmate — Sign in", "Entrar": "Sign in", "Entrar al panel": "Go to dashboard", "Tu número de WhatsApp": "Your WhatsApp number",
     "Tu asistente financiero, ahora también en la web": "Your financial assistant, now on the web too",
     "Mira tu portafolio, tus gastos y tus alertas de un vistazo. Lo que cambies acá se refleja en tu chat de WhatsApp.": "See your portfolio, expenses and alerts at a glance. Whatever you change here shows up in your WhatsApp chat.",
+    "Si ese número tiene acceso a Finmate, te llegará un código por WhatsApp. ¿No llega en un minuto? Escríbele \"panel\" a Finmate y te manda un link para entrar.": "If that number has access to Finmate, a code will arrive on WhatsApp. Nothing after a minute? Send \"panel\" to Finmate and it will reply with a sign-in link.",
     "Modo desarrollo: se entra solo con el número. El acceso con código por WhatsApp llega en la etapa 4.": "Development mode: sign in with just your number. WhatsApp code sign-in comes in stage 4.",
     "El acceso con un código que te llega por WhatsApp se está terminando. Mientras tanto, sigue usando Finmate desde el chat.": "Sign-in with a code sent to your WhatsApp is almost ready. In the meantime, keep using Finmate from the chat.",
     "Número inválido. Usa el formato +56 9 1234 5678.": "Invalid number. Use the format +56 9 1234 5678.",

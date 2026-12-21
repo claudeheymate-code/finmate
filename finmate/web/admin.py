@@ -49,8 +49,21 @@ def _is_admin_email(email: str) -> bool:
 
 
 def current_admin():
+    from finmate.web import sessions
+
     email = session.get("admin_email")
-    return email if _is_admin_email(email or "") else None
+    if not _is_admin_email(email or ""):
+        return None
+    return email if sessions.is_active(session.get("admin_sid"), "admin", email) else None
+
+
+def _open_admin_session(email: str, name: str) -> None:
+    from finmate.web import sessions
+
+    session["admin_email"] = email
+    session["admin_name"] = name
+    session["admin_sid"] = sessions.open_session("admin", email)
+    session.permanent = True
 
 
 def admin_page(fn):
@@ -134,9 +147,7 @@ def oauth_callback():
         _sec("admin_denied", "high", f"Alguien intentó entrar al panel de administrador con la cuenta de Google "
              f"{email or '(sin correo verificado)'}, que no tiene acceso. Se rechazó.")
         return redirect(url_for("admin.login", error=f"La cuenta {email or ''} no tiene acceso al panel de administrador."))
-    session["admin_email"] = email
-    session["admin_name"] = info.get("name") or email
-    session.permanent = True
+    _open_admin_session(email, info.get("name") or email)
     logger.info(f"Admin: ingreso de {email}")
     _sec("admin_login", "info", f"Ingreso al panel de administrador con {email}. Si no fuiste tú, cambia la "
          "contraseña de tu cuenta de Google y revisa los accesos.")
@@ -159,13 +170,15 @@ def dev_login():
     email = (_body().get("email") or "").lower()
     if not _is_admin_email(email):
         return _err("Correo sin acceso", 403)
-    session["admin_email"] = email
-    session["admin_name"] = email
+    _open_admin_session(email, email)
     return jsonify({"ok": True})
 
 
 @admin_bp.post("/api/logout")
 def logout():
+    from finmate.web import sessions
+
+    sessions.close_session(session.pop("admin_sid", None))
     session.pop("admin_email", None)
     session.pop("admin_name", None)
     return jsonify({"ok": True})
@@ -597,12 +610,19 @@ def api_users_csv():
     rows = _user_rows()
     _add_costs(rows)
     for r in rows:
-        w.writerow([r["name"], r["email"], r["phone"], (r["registered_at"] or "")[:16].replace("T", " "),
+        w.writerow([_csv_text(r["name"]), _csv_text(r["email"]), r["phone"], (r["registered_at"] or "")[:16].replace("T", " "),
                     (r["created_at"] or "")[:16].replace("T", " "), (r["last_message_at"] or "")[:16].replace("T", " "),
                     r["messages"], r["month_messages"], f"{r['cost_usd']:.4f}", labels.get(r["status"], r["status"])])
     fname = f"finmate-usuarios-{dt.date.today().isoformat()}.csv"
     return Response("\ufeff" + buf.getvalue(), mimetype="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f"attachment; filename={fname}"})
+
+
+def _csv_text(value) -> str:
+    """Excel y Sheets ejecutan como fórmula lo que empieza con = + - @. El nombre y el
+    correo los escribe cualquiera, así que se les antepone un apóstrofo."""
+    v = str(value or "")
+    return "'" + v if v.lstrip()[:1] in ("=", "+", "-", "@") or v[:1] in ("\t", "\r", "\n") else v
 
 
 def approval_message(name) -> str:
@@ -648,6 +668,10 @@ def api_user_access(uid):
     user = set_access_status(uid, status)
     if user is None:
         return _err("Usuario no encontrado.", 404)
+    if status != "approved":
+        from finmate.web import sessions
+
+        sessions.close_all("user", uid)
     notified = None
     if status == "approved":
         try:

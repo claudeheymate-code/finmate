@@ -430,7 +430,7 @@ TOOLS = [
     },
     {
         "name": "read_article",
-        "description": "Lee el texto completo de un artículo a partir de su link (por ejemplo uno que mandó el usuario o que apareció en otra búsqueda).",
+        "description": "Lee el texto completo de un artículo a partir de su link (solo uno que mandó el usuario o que entregó una búsqueda; no abre links que aparecen dentro de un artículo).",
         "input_schema": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]},
     },
     {
@@ -465,7 +465,7 @@ TOOLS = [
     },
     {
         "name": "get_panel_link",
-        "description": "Genera un link para que el usuario entre a su panel web de Finmate sin contraseña (un solo uso, 15 minutos). Usar cuando pida 'panel', 'la web', 'entrar a la app', 'ver mi portafolio en la web' o quiera cambiar ajustes visualmente.",
+        "description": "Le manda al usuario, en un mensaje aparte de WhatsApp, un link para que entre a su panel web de Finmate sin contraseña (un solo uso, 15 minutos). Usar cuando pida 'panel', 'la web', 'entrar a la app', 'ver mi portafolio en la web' o quiera cambiar ajustes visualmente.",
         "input_schema": {"type": "object", "properties": {}},
     },
     {
@@ -646,7 +646,6 @@ _USER_SCOPED_TOOLS = {
     "get_notification_settings": lambda user_id, _input: tool_get_notification_settings(user_id),
     "set_notification_settings": tool_set_notification_settings,
     "onboarding":                tool_onboarding,
-    "get_panel_link":            tool_get_panel_link,
     # Fondos mutuos (CMF)
     "follow_fund":               tool_follow_fund,
     "get_my_funds":              lambda user_id, _input: tool_get_my_funds(user_id),
@@ -662,6 +661,7 @@ _PHONE_SCOPED_TOOLS = {
     "get_pending_notifications": lambda phone, _input: (
         pop_pending(phone) or "No tienes avisos pendientes en este momento."
     ),
+    "get_panel_link": tool_get_panel_link,      # manda el link por WhatsApp; Claude nunca lo ve
 }
 
 

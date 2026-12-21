@@ -17,7 +17,7 @@ se usa Meta; si no, Twilio (como antes). Se puede forzar con
 | `META_WHATSAPP_TOKEN` | Token **permanente** de un usuario del sistema (Business Settings → Usuarios del sistema → Generar token, permisos `whatsapp_business_messaging` y `whatsapp_business_management`). El token temporal de la pantalla "Configuración de la API" dura 24 h: sirve solo para probar. |
 | `META_PHONE_NUMBER_ID` | App → WhatsApp → Configuración de la API → "Identificador del número de teléfono" (15 dígitos). **No** el de la cuenta (WABA). |
 | `META_VERIFY_TOKEN` | Un texto que inventas (ej. `finmate-webhook-2026`). El mismo se escribe al configurar el webhook en Meta. |
-| `META_APP_SECRET` | App → Configuración de la app → Básica → "Clave secreta de la app". Valida que los webhooks vengan de Meta. |
+| `META_APP_SECRET` | App → Configuración de la app → Básica → "Clave secreta de la app". Valida que los webhooks vengan de Meta. **Obligatoria:** sin ella el bot rechaza todos los mensajes. |
 | `META_TEMPLATE_*` | Nombres de las plantillas aprobadas (ver abajo). Vacías = texto libre. |
 
 ## Webhook

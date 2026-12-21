@@ -7,7 +7,9 @@ por el usuario de la sesión: nadie ve datos de otro.
 """
 import datetime as dt
 import logging
+import math
 import re
+import threading
 
 from flask import Blueprint, g, jsonify, request
 
@@ -51,9 +53,10 @@ def _num(raw):
     if raw is None or raw == "":
         return None
     try:
-        return float(str(raw).replace(",", "."))
+        n = float(str(raw).replace(",", "."))
     except (TypeError, ValueError):
         return None
+    return n if math.isfinite(n) else None      # "nan" e "inf" pasaban como números
 
 
 def _year_month():
@@ -84,12 +87,41 @@ def dev_login():
     return jsonify({"ok": True})
 
 
-@api_bp.post("/auth/request-code")
-def request_code():
-    """Manda un código de 6 dígitos al WhatsApp del usuario."""
+CODE_IN_BACKGROUND = True      # los tests lo apagan para revisar el resultado al tiro
+
+
+def _send_login_code(phone: str, user_id: int) -> None:
+    """Crea y manda el código. Si WhatsApp no lo puede entregar, el código no queda vigente."""
+    from finmate.services import workday
     from finmate.web import login_codes
     from finmate.whatsapp.messenger import WhatsAppMessenger
 
+    try:
+        if not workday.window_open(user_id):       # Meta lo rechazaría: ni siquiera se crea
+            logger.info("Código de ingreso no enviado: ventana de 24 h cerrada.")
+            return
+        code = login_codes.create_code(phone)
+        if code is None:
+            return                                 # pidió otro hace un momento o llegó al máximo del día
+        ok = False
+        try:
+            ok = WhatsAppMessenger().send_message(
+                phone, f"Tu código para entrar al panel de Finmate es *{code}*. Vence en 10 minutos. "
+                       "Si no lo pediste, ignora este mensaje.")
+        finally:
+            if not ok:
+                login_codes.cancel_code(phone)
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"No pude mandar el código de ingreso: {type(e).__name__}")
+
+
+@api_bp.post("/auth/request-code")
+def request_code():
+    """Manda un código de 6 dígitos al WhatsApp del usuario.
+
+    La respuesta es siempre la misma, exista o no el número: si no, cualquiera
+    podría averiguar quién usa Finmate. Por eso el envío va en un hilo aparte
+    (tampoco se nota en lo que demora)."""
     phone = normalize_phone(_body().get("phone", ""))
     if not phone:
         return _err("Número inválido. Usa el formato +56 9 1234 5678.")
@@ -98,18 +130,12 @@ def request_code():
         from finmate.security.guard import note_unknown_number
 
         note_unknown_number(phone)
-        return _err("Ese número todavía no usa Finmate. Escríbele \"hola\" a Finmate por WhatsApp y vuelve a intentar.", 404)
-    if not repository.is_approved(user):
-        return _err("Tu acceso a Finmate todavía no está aprobado. Te avisaremos por WhatsApp.", 403)
-    code = login_codes.create_code(phone)
-    if code is None:
-        return _err("Ya te mandamos un código. Espera un minuto antes de pedir otro.", 429)
-    ok = WhatsAppMessenger().send_message(
-        phone, f"Tu código para entrar al panel de Finmate es *{code}*. Vence en 10 minutos. Si no lo pediste, ignora este mensaje.")
-    if not ok:
-        return _err("No pude mandarte el código. Escríbele \"hola\" a Finmate por WhatsApp (WhatsApp solo deja "
-                    "mandarte mensajes si le escribiste en las últimas 24 horas) y vuelve a intentar.", 502)
-    return jsonify({"ok": True, "phone": mask_phone(phone)})
+    elif repository.is_approved(user):
+        if CODE_IN_BACKGROUND:
+            threading.Thread(target=_send_login_code, args=(phone, user.id), daemon=True).start()
+        else:
+            _send_login_code(phone, user.id)
+    return jsonify({"ok": True})
 
 
 @api_bp.post("/auth/verify-code")
@@ -127,8 +153,8 @@ def verify_code():
         note_login_failure(phone)
         return _err("Código incorrecto o vencido. Pide uno nuevo.", 401)
     user = repository.find_user_by_phone(phone)
-    if user is None:
-        return _err("No encontré tu cuenta.", 404)
+    if user is None or not repository.is_approved(user):
+        return _err("Código incorrecto o vencido. Pide uno nuevo.", 401)
     login_user(user)
     return jsonify({"ok": True})
 

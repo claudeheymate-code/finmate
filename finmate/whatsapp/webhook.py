@@ -29,6 +29,7 @@ import httpx
 from flask import Blueprint, abort, request
 
 from config.settings import FINNHUB_API_KEY, ALPHA_VANTAGE_API_KEY, META_VERIFY_TOKEN
+from finmate.security.logfilter import mask_number
 from finmate.whatsapp import meta_cloud
 
 logger = logging.getLogger(__name__)
@@ -325,7 +326,7 @@ def _send(phone: str, reply: str, wa_from: str) -> None:
     from finmate.whatsapp.messenger import WhatsAppMessenger
 
     ok = WhatsAppMessenger().send_message(phone, reply)
-    logger.info(f"Respuesta a {wa_from} {'enviada' if ok else 'NO enviada'} ({len(reply)} caracteres)")
+    logger.info(f"Respuesta a {mask_number(wa_from)} {'enviada' if ok else 'NO enviada'} ({len(reply)} caracteres)")
 
 
 def _answer_meta(msg: dict) -> None:
@@ -333,7 +334,7 @@ def _answer_meta(msg: dict) -> None:
     import sys
 
     mtype = msg.get("type") or "text"
-    logger.info(f"Procesando mensaje ({mtype}) de {msg.get('from')}…")
+    logger.info(f"Procesando mensaje ({mtype}) de {mask_number(msg.get('from'))}…")
     # Si algo se traba más de 90 s, deja en el log dónde está cada hilo.
     faulthandler.dump_traceback_later(90, exit=False, file=sys.stderr)
     try:
@@ -375,7 +376,7 @@ def _answer_meta(msg: dict) -> None:
         deliver_pending_brief(phone)
         deliver_pending(phone)
     except Exception as e:
-        logger.error(f"Error respondiendo a {msg.get('from')} por Meta: {e}", exc_info=True)
+        logger.error(f"Error respondiendo a {mask_number(msg.get('from'))} por Meta: {e}", exc_info=True)
     finally:
         faulthandler.cancel_dump_traceback_later()
 
@@ -407,11 +408,40 @@ def _flush_media(phone: str) -> None:
             logger.error(f"Error procesando archivos de {phone}: {e}", exc_info=True)
 
 
+def _has_access(phone: str) -> bool:
+    """¿El número está aprobado? (misma regla que el orquestador, sin crear el usuario)."""
+    from config import settings
+    from finmate.db.repository import find_user_by_phone, is_approved
+
+    user = find_user_by_phone(phone)
+    if user is not None:
+        return is_approved(user)
+    return not settings.ACCESS_APPROVAL_REQUIRED or phone in settings.WHATSAPP_RECIPIENTS
+
+
+def _cancel_login_code(wa_id: str) -> None:
+    """Meta acepta un mensaje y puede avisar después que no lo entregó: si había un
+    código de ingreso esperando para ese número, se anula."""
+    try:
+        from finmate.web.login_codes import cancel_code
+
+        cancel_code(meta_cloud.to_internal(wa_id))
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"No pude anular el código de ingreso: {type(e).__name__}")
+
+
 def _process_media(phone: str, msgs: list) -> None:
     """Descarga las fotos/PDFs y se los pasa a Claude junto con el texto que venga."""
     import base64
 
     from finmate.agent.orchestrator import handle_message
+
+    if not _has_access(phone):      # pendiente o rechazado: no se descarga nada
+        caption = "\n".join((m.get("media") or {}).get("caption") or "" for m in msgs[:10]).strip()
+        reply = handle_message(phone, caption, name=msgs[0].get("name") or None)
+        if reply:
+            _send(phone, reply, msgs[0].get("from", ""))
+        return
 
     attachments, problems, captions = [], [], []
     for m in msgs[:10]:
@@ -457,15 +487,18 @@ def _incoming_meta():
     payload = request.get_json(silent=True) or {}
     for st in meta_cloud.parse_statuses(payload):
         if st["status"] == "failed":
-            logger.warning(f"Meta: mensaje a {st['to']} FALLÓ: {'; '.join(st['errors']) or 'sin detalle'}")
+            logger.warning(f"Meta: mensaje a {mask_number(st['to'])} FALLÓ: {'; '.join(st['errors']) or 'sin detalle'}")
+            _cancel_login_code(st["to"])
         else:
-            logger.debug(f"Meta: estado {st['status']} para {st['to']}")
+            logger.debug(f"Meta: estado {st['status']} para {mask_number(st['to'])}")
     if not payload:
         logger.info("Webhook de Meta sin contenido JSON")
     for msg in meta_cloud.parse_incoming(payload):
         if not _first_time(msg["id"]):
             continue
-        logger.info(f"Mensaje recibido (Meta) de {msg['from']}: {msg['text'] or '[' + msg['type'] + ']'}")
+        # Sin el texto: los mensajes de los usuarios no se copian al log.
+        logger.info(f"Mensaje recibido (Meta) de {mask_number(msg['from'])}: "
+                    f"{msg['type'] or '?'}, {len(msg['text'])} caracteres")
         if RUN_IN_BACKGROUND:
             threading.Thread(target=_answer_meta, args=(msg,), daemon=True).start()
         else:

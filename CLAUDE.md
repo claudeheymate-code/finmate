@@ -1,10 +1,10 @@
 # Finmate — Contexto del proyecto para Claude
 
 Bot/agente financiero de WhatsApp. Repo GitHub: `claudeheymate-code/finmate`
-(branch `main`). Deploy: Railway, proyecto `melodious-surprise / production`
-(https://railway.com/project/9d151bd6-2970-4d33-9b0e-3cd2e961ff78), auto-deploy
-desde GitHub. Usuario del proyecto: Joaco (joacocornejocalaf@gmail.com,
-WhatsApp +56954161465).
+(branch `main`). Deploy: Railway, proyecto `melodious-surprise / production`, auto-deploy
+desde GitHub. Usuario del proyecto: Joaco. **Este repo es
+público:** no escribir aquí teléfonos, correos personales, identificadores de cuentas ni
+fallas de seguridad sin corregir; eso va en `RESUMEN_CONVERSACION.md` (solo local).
 
 Historial detallado de decisiones y pruebas: ver `RESUMEN_CONVERSACION.md` en
 esta misma carpeta. Este archivo es el resumen vivo y corto — actualizalo al
@@ -143,7 +143,7 @@ también el checklist y el doc de estado.
   a Railway. Chequeado el 27 oct 2026 directamente en las consolas (Neon,
   Upstash, Railway, Twilio, Claude Platform) — estado real de cada paso:
   1. ✅ Postgres ya está provisionado: proyecto Neon `finmate`
-     (`shiny-term-24632740`), branch `production`, free plan. Solo falta
+     branch `production`, free plan. Solo falta
      que Joaco copie el connection string (botón "Connect" → "Show
      password") y lo pegue como `DATABASE_URL` en Railway.
   2. ✅ Redis ya está provisionado: base Upstash `finmate`, free tier. Solo
@@ -461,8 +461,8 @@ archivos quedan escritos en disco y Joaco los commitea/pushea él mismo.
 
 ## 23 nov 2026 — Bot de WhatsApp por Meta FUNCIONANDO en producción
 
-- Número propio +56 9 4061 3812 ("Finmate", VERIFIED), phone id `1409562878916070`, WABA
-  `932895863123752`. Recibe y responde por la Cloud API (Twilio queda solo de respaldo).
+- Número propio +56 9 4061 3812 ("Finmate", VERIFIED), phone id (en `RESUMEN_CONVERSACION.md`), WABA
+  (ídem). Recibe y responde por la Cloud API (Twilio queda solo de respaldo).
 - Por qué no respondía (3 causas, todas resueltas):
   1. `--preload` en el Procfile: base de datos y clientes HTTP se heredaban por fork y el hilo
      de respuesta se colgaba sin log. Se sacó (1 solo worker, así que el scheduler no se duplica).
@@ -517,7 +517,7 @@ URL: https://web-production-3626a.up.railway.app/admin/ (login con Google, solo
   manda bienvenida por WhatsApp (si está dentro de las 24 h).
 - Código: `finmate/web/admin.py`, `finmate/admin/`, `templates/admin/`, `static/panel/admin.{css,js}`.
   Tests: `tests/test_admin.py` (12). Suite completa: 124/124.
-- **Google OAuth listo (23 nov):** proyecto Google Cloud `finmate-515700`, app "Finmate Admin"
+- **Google OAuth listo (23 nov):** proyecto Google Cloud (id en `RESUMEN_CONVERSACION.md`), app "Finmate Admin"
   en modo Prueba (usuario de prueba: claude.heymate@gmail.com), cliente web "Finmate Admin
   (Railway)". Variables cargadas en Railway; login probado y funcionando. Ojo: tras cambiar
   variables en Railway hubo que hacer Redeploy a mano. `ADMIN_DEV_LOGIN` nunca en producción.
@@ -855,3 +855,24 @@ cuando el usuario escribe, `webhook` llama `daily_brief.deliver_pending_brief` �
   `X_POLL_MINUTES` (mín. 15), sección "🐦 En X" en el resumen de inicio (posts que mencionan los activos del
   usuario). Comentarios: solo cuentas con la casilla activada, posts de 1-24 h con respuestas, máx.
   `X_REPLIES_PER_POST`, una vez por post. Tests: `tests/test_x.py` (8). Suite 274/274.
+
+## 21 dic 2026 — Inspección de seguridad y correcciones (no subido aún)
+
+- **Ingreso al panel (`web/login_codes.py`, tabla `login_codes`):** intentos descontados en una sola sentencia
+  (aguanta solicitudes simultáneas), 5 intentos por código, 10 códigos por número al día, 60 s entre códigos
+  siempre. El código se anula si WhatsApp no lo entrega y no se crea con la ventana de 24 h cerrada.
+  `/api/auth/request-code` responde siempre `{"ok": true}`, exista o no el número (envío en un hilo aparte).
+- **Links (`security/links.py`):** `read_article` solo abre links que escribió el usuario o que entregó una
+  búsqueda (`links.allow()` en cada tool que muestra links; se recuerdan en kv `links:<uid>`). **Tool nueva que
+  muestre links → llamar `links.allow()`.** Para abrir páginas de terceros usar `links.safe_client()`: solo IP
+  públicas y puertos 80/443, también en redirecciones.
+- **`get_panel_link`** manda el link directo por WhatsApp; Claude nunca lo recibe.
+- **Sesiones (`web/sessions.py`, tabla `web_sessions`):** "Salir" anula la cookie de verdad; quitar el acceso
+  cierra todas las sesiones. Al desplegar, todos (admin incluido) deben ingresar una vez más.
+- **Logs:** sin texto de mensajes ni datos de las tools; teléfonos y correos enmascarados (`security/logfilter.py`).
+- **FormSubmit:** ya no recibe nombre, correo ni teléfono; esos se ven en Admin → Inbox. Con SMTP va completo.
+- **Webhook:** sin `META_APP_SECRET` rechaza todo (antes aceptaba sin firma). **Confirmar que está en Railway
+  antes de desplegar.** No se descargan archivos de números pendientes o rechazados.
+- Otros: CSV sin fórmulas, IP desde `X-Real-IP`, montos `nan`/`inf` rechazados, `pypdf` 6.21.4 y
+  `lxml_html_clean` 0.4.8. Tablas nuevas: las crea `init_db()` solo.
+- Tests: `tests/test_seguridad_dic2026.py`. 308/308.

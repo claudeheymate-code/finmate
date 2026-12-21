@@ -1,4 +1,4 @@
-"""Oculta claves y tokens en los logs.
+"""Oculta claves, tokens, teléfonos y correos en los logs.
 
 Antes, cada consulta a Finnhub o Marketaux dejaba la URL completa en el log de
 Railway, con la clave a la vista (token=..., api_token=...). Este filtro la
@@ -21,10 +21,22 @@ _PATTERNS = [
 ]
 
 
+# Datos personales: del teléfono quedan los últimos 4 dígitos; del correo, la primera letra.
+_PHONE_RE = re.compile(r"(?:whatsapp:\+?|(?<![\w+])\+)\d{4,11}(\d{4})\b|\b569\d{4}(\d{4})\b")
+_EMAIL_RE = re.compile(r"\b([A-Za-z0-9])[A-Za-z0-9._%+\-]*@([A-Za-z0-9.\-]+\.[A-Za-z]{2,})")
+
+
+def mask_number(value) -> str:
+    """Para teléfonos que vienen sin + (así los manda Meta, de cualquier país)."""
+    d = "".join(c for c in str(value or "") if c.isdigit())
+    return f"…{d[-4:]}" if len(d) >= 8 else (str(value) if value else "?")
+
+
 def redact(text: str) -> str:
     for rx, repl in _PATTERNS:
         text = rx.sub(repl, text)
-    return text
+    text = _PHONE_RE.sub(lambda m: "…" + (m.group(1) or m.group(2)), text)
+    return _EMAIL_RE.sub(r"\1***@\2", text)
 
 
 class RedactSecretsFilter(logging.Filter):

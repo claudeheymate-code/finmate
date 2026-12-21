@@ -1,9 +1,8 @@
 """Sesión del panel web.
 
 La sesión guarda el `users.id` del mismo usuario que usa el bot (se identifica
-por su número de WhatsApp). El login definitivo por código de WhatsApp llega en
-la etapa 4; mientras tanto existe un acceso de desarrollo (PANEL_DEV_LOGIN),
-apagado por defecto.
+por su número de WhatsApp) y un identificador que se anula al salir (ver
+sessions.py). PANEL_DEV_LOGIN es solo para desarrollo y está apagado por defecto.
 
 Protección CSRF: toda petición que modifica datos debe traer el encabezado
 `X-Finmate: 1`. Un sitio ajeno no puede agregar encabezados propios a una
@@ -17,6 +16,7 @@ from typing import Optional
 from flask import g, jsonify, request, session
 
 from finmate.db.models import User, get_session
+from finmate.web import sessions
 
 _PHONE_RE = re.compile(r"^\+?\d{8,15}$")
 MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
@@ -45,16 +45,22 @@ def mask_phone(phone: str) -> str:
 def login_user(user: User) -> None:
     session.clear()
     session["uid"] = user.id
+    session["sid"] = sessions.open_session("user", user.id)
     session.permanent = True
 
 
 def logout_user() -> None:
+    sessions.close_session(session.get("sid"))
     session.clear()
 
 
 def current_user() -> Optional[User]:
     uid = session.get("uid")
     if not uid:
+        return None
+    if not sessions.is_active(session.get("sid"), "user", uid):
+        session.pop("uid", None)
+        session.pop("sid", None)
         return None
     s = get_session()
     try:

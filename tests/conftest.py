@@ -113,6 +113,14 @@ def reset_security_guard():
 
 
 @pytest.fixture(autouse=True)
+def codigo_en_el_mismo_hilo(monkeypatch):
+    """El código de ingreso se manda en un hilo aparte; en los tests, en el mismo."""
+    from finmate.web import api
+
+    monkeypatch.setattr(api, "CODE_IN_BACKGROUND", False)
+
+
+@pytest.fixture(autouse=True)
 def jornada_siempre_abierta(request, monkeypatch):
     """Los tests de alertas no deben depender de la hora a la que corren: la
     jornada se considera abierta, salvo en los tests de jornada (marcados)."""

@@ -561,9 +561,9 @@
       msg.innerHTML = "";
       const btn = req.querySelector("button"); btn.disabled = true;
       try {
-        const r = await api("POST", "/auth/request-code", { phone: $("#phone").value });
+        await api("POST", "/auth/request-code", { phone: $("#phone").value });
         req.style.display = "none"; ver.style.display = "flex";
-        msg.innerHTML = '<span class="up small">Te mandamos el código al WhatsApp ' + (r.phone || "") + ".</span>";
+        msg.innerHTML = '<span class="up small">Si ese número tiene acceso a Finmate, te llegará un código por WhatsApp. ¿No llega en un minuto? Escríbele "panel" a Finmate y te manda un link para entrar.</span>';
         $("#code").focus();
       } catch (err) { msg.innerHTML = box("error-box", err.message); }
       btn.disabled = false;

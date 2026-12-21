@@ -150,8 +150,21 @@ def tool_onboarding(user_id: int, tool_input: dict) -> str:
     return "Acción no válida (usa 'complete' o 'restart')."
 
 
-def tool_get_panel_link(user_id: int, _input: dict) -> str:
+def tool_get_panel_link(phone: str, _input: dict) -> str:
+    """Manda el link de acceso directo al WhatsApp del usuario. El link abre su sesión,
+    así que nunca se le entrega a Claude: un artículo con instrucciones escondidas
+    podría intentar que lo mande a otra parte."""
+    from finmate.db.repository import find_user_by_phone, is_approved
     from finmate.web.login_codes import LINK_TTL_MIN, panel_link
+    from finmate.whatsapp.messenger import WhatsAppMessenger
 
-    return (f"Link de acceso al panel web (un solo uso, vence en {LINK_TTL_MIN} minutos): "
-            f"{panel_link(user_id)}\nCompártelo tal cual con el usuario.")
+    user = find_user_by_phone(phone)
+    if user is None or not is_approved(user):
+        return "No pude generar el link: el usuario no tiene acceso."
+    ok = WhatsAppMessenger().send_message(
+        phone, f"Tu link para entrar al panel (un solo uso, vence en {LINK_TTL_MIN} minutos):\n{panel_link(user.id)}\n"
+               "No se lo reenvíes a nadie: abre tu cuenta directamente.")
+    if not ok:
+        return "No pude mandar el link por WhatsApp en este momento."
+    return (f"Listo: el link ya le llegó al usuario en un mensaje aparte de WhatsApp (un solo uso, {LINK_TTL_MIN} minutos). "
+            "Díselo en una línea; tú no tienes el link ni puedes repetirlo.")

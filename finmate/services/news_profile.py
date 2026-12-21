@@ -306,6 +306,10 @@ def remember(user_id: int, item: dict, where: str) -> None:
     _kv_save(f"newsref:{user_id}", refs)
     if where == "chat":
         _kv_save(f"newslast:{user_id}", {"id": item["id"], "at": _now()})
+        if item.get("url"):                 # para que después pueda pedir "léeme esa noticia"
+            from finmate.security import links
+
+            links.remember(user_id, [item["url"]])
 
 
 def chat_text(item: dict) -> str:
