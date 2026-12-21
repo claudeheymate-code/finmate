@@ -30,6 +30,8 @@ from config.settings import (
     META_WHATSAPP_TOKEN,
 )
 
+from finmate.security.logfilter import mask_number  # noqa: E402
+
 logger = logging.getLogger(__name__)
 
 GRAPH_BASE = "https://graph.facebook.com"
@@ -67,11 +69,11 @@ def _do_post(payload: dict) -> bool:
         r = httpx.post(url, json=payload, timeout=15,
                        headers={"Authorization": f"Bearer {META_WHATSAPP_TOKEN}"})
     except Exception as e:
-        logger.error(f"Meta: error de red enviando a {payload.get('to')}: {e}")
+        logger.error(f"Meta: error de red enviando a {mask_number(payload.get('to'))}: {e}")
         return False
     if r.status_code >= 400:
         # El cuerpo trae el motivo (token vencido, número no permitido, plantilla no aprobada...)
-        destino = payload.get("to") or ("marcar como leído" if payload.get("status") == "read" else "?")
+        destino = mask_number(payload["to"]) if payload.get("to") else ("marcar como leído" if payload.get("status") == "read" else "?")
         logger.error(f"Meta: envío rechazado ({r.status_code}) a {destino}: {r.text[:500]}")
         return False
     try:
@@ -79,7 +81,7 @@ def _do_post(payload: dict) -> bool:
     except Exception:
         msg_id = "?"
     if payload.get("status") != "read":
-        logger.info(f"Meta: mensaje enviado a {payload.get('to')} (id {msg_id})")
+        logger.info(f"Meta: mensaje enviado a {mask_number(payload.get('to'))} (id {msg_id})")
     return True
 
 
@@ -164,12 +166,12 @@ def mark_as_read(message_id: str) -> None:
 
 
 def valid_signature(raw_body: bytes, header: Optional[str]) -> bool:
-    """Meta firma cada webhook con la clave secreta de la app. Si no hay
-    META_APP_SECRET configurada no se puede validar: se acepta, pero queda
-    advertido en el log (configurarla antes de abrir el bot a más gente)."""
+    """Meta firma cada webhook con la clave secreta de la app. Sin META_APP_SECRET
+    no se puede validar y se rechaza todo: aceptar sin firma dejaría que cualquiera
+    se haga pasar por cualquier número."""
     if not META_APP_SECRET:
-        logger.warning("META_APP_SECRET no configurada: no se valida la firma del webhook de Meta.")
-        return True
+        logger.error("Falta META_APP_SECRET en Railway: se rechazan todos los mensajes de WhatsApp hasta cargarla.")
+        return False
     if not header or not header.startswith("sha256="):
         return False
     expected = hmac.new(META_APP_SECRET.encode(), raw_body, hashlib.sha256).hexdigest()
@@ -291,7 +293,7 @@ def startup_check() -> None:
             logger.error(f"Meta (arranque): error registrando el número: {e}")
     if META_TEST_RECIPIENT:
         ok = send_template(META_TEST_RECIPIENT, "hello_world", None, lang="en_US")
-        logger.info(f"Meta (arranque): mensaje de prueba hello_world a {to_meta(META_TEST_RECIPIENT)}: {'enviado' if ok else 'falló (ver error arriba)'}")
+        logger.info(f"Meta (arranque): mensaje de prueba hello_world a {mask_number(META_TEST_RECIPIENT)}: {'enviado' if ok else 'falló (ver error arriba)'}")
     if not META_WABA_ID:
         logger.info("Meta (arranque): sin META_WABA_ID, no se revisa la suscripción de la cuenta de WhatsApp.")
         return
