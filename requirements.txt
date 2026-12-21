@@ -39,7 +39,7 @@ websocket-client==1.8.0
 
 # --- Noticias con contenido completo (texto de los artículos) ---
 trafilatura==2.0.0
-lxml_html_clean==0.4.6
+lxml_html_clean==0.4.8
 matplotlib==3.11.2  # imágenes del portafolio (services/charts.py)
 xlrd==2.0.2  # Excel de fondos mutuos de la CMF (data_sources/cmf_fondos.py)
-pypdf==6.17.0  # PDF del calendario del INE (data_sources/calendars.py)
+pypdf==6.21.4  # PDF del calendario del INE (data_sources/calendars.py)
