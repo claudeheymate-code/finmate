@@ -6,7 +6,8 @@ correo a FEEDBACK_EMAIL_TO en un hilo aparte (la respuesta al usuario no
 espera al correo). Canal de envío:
   1. SMTP, si están SMTP_HOST, SMTP_USER y SMTP_PASSWORD (ej. Gmail con
      contraseña de aplicación).
-  2. Si no, FormSubmit (formsubmit.co), gratis y sin credenciales.
+  2. Si no, FormSubmit (formsubmit.co), gratis y sin credenciales. Como es un
+     tercero, va sin nombre, correo ni teléfono (esos quedan en admin → Inbox).
 Si el correo falla, el mensaje igual queda guardado en la base de datos.
 """
 import datetime as dt
@@ -71,11 +72,23 @@ def _send_smtp(subject: str, body: str) -> bool:
     return True
 
 
+_PERSONAL_FIELDS = {"nombre", "correo", "whatsapp", "contacto"}
+
+
+def _without_personal_data(fields: dict) -> dict:
+    """FormSubmit es un servicio ajeno: no se le mandan nombre, correo ni teléfono.
+    Esos datos se ven en el panel admin → Inbox."""
+    from finmate.security.logfilter import redact
+
+    return {k: redact(str(v)) for k, v in fields.items() if k not in _PERSONAL_FIELDS}
+
+
 def _send_formsubmit(subject: str, body: str, fields: dict) -> bool:
     target = settings.FEEDBACK_FORMSUBMIT_ID or settings.FEEDBACK_EMAIL_TO
     r = httpx.post(
         f"https://formsubmit.co/ajax/{target}",
-        json={**fields, "_subject": subject, "_template": "table", "mensaje_completo": body},
+        json={**_without_personal_data(fields), "_subject": subject, "_template": "table",
+              "detalle": f"Quién es y cómo contactarlo: {settings.PANEL_BASE_URL.rstrip('/')}/admin/inbox"},
         headers={"Accept": "application/json", "Origin": settings.PUBLIC_BASE_URL,
                  "Referer": settings.PUBLIC_BASE_URL + "/"},
         timeout=20,
