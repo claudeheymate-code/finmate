@@ -105,3 +105,8 @@ Registrar cada pago en `Claude outputs/Finmate_Costos.xlsx` (hojas Suscripciones
 - `_github_upload/` en la raíz parece ser una copia temporal de archivos para subir a GitHub
   (versiones viejas de Fase 0) — revisar si se puede borrar.
 - `lu14268l81.tmp` y `.~lock.Finmate_Guia_Completa.pdf#` son temporales de LibreOffice/Office.
+
+## 21 dic 2026 — Correcciones de seguridad
+
+Listas y probadas (308 tests), pendientes de subir a GitHub. Antes de subir: confirmar que `META_APP_SECRET`
+está en Railway. Detalle en `CLAUDE.md`.

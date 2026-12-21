@@ -19,7 +19,7 @@ Objetivo: patrón agente-con-memoria-y-tools funcionando de punta a punta con un
   - ✔ Verificación (sandbox): la app arranca sin credenciales; loop de tool-calling con cliente mockeado OK; webhook devuelve TwiML válido; DB OK contra SQLite. Revalidado 25 oct 2026.
 - [x] **API key de Anthropic** creada en platform.claude.com: `finmate-railway`, sin expiración.
   - ✔ Verificación: empieza con `sk-ant-`. Falta pegarla en Railway.
-- [x] **Neon**: proyecto Postgres `finmate` (`shiny-term-24632740`), branch `production`, free plan.
+- [x] **Neon**: proyecto Postgres `finmate`, branch `production`, free plan.
   - ✔ Verificación: formato `postgresql://usuario:password@host/db?sslmode=require` (el código normaliza el driver). Falta pegarlo como `DATABASE_URL`.
 - [x] **Upstash**: base Redis `finmate` (Free Tier, Ohio us-east-2).
   - ✔ Verificación: empieza con `rediss://default:...@allowed-fowl-209388.upstash.io:6379`. Falta pegarlo como `REDIS_URL`.
