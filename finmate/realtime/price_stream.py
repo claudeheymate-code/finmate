@@ -35,6 +35,7 @@ from config.settings import (
     REALTIME_EVAL_SECONDS,
     REALTIME_MAX_SYMBOLS,
     REALTIME_PRICES_ENABLED,
+    WATCHLIST_ALERT_THRESHOLD_PCT,
 )
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,18 @@ def _watchlist_symbols() -> list:
     from finmate.db.repository import get_all_watchlist_entries
 
     return [sym for _uid, _phone, sym in get_all_watchlist_entries()]
+
+
+def _due(job: str) -> bool:
+    from finmate.services.db_saver import due
+
+    return due(job)
+
+
+def _lowest_threshold() -> float:
+    from finmate.db.settings_repo import get_thresholds_by_user
+
+    return min([float(WATCHLIST_ALERT_THRESHOLD_PCT), *(float(v) for v in get_thresholds_by_user().values() if v)])
 
 
 def _fetch_prev_close(symbol: str) -> Optional[float]:
@@ -90,6 +103,8 @@ class PriceStream:
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._last_resub = 0.0
+        self.min_threshold = float(WATCHLIST_ALERT_THRESHOLD_PCT)
+        self._last_eval = (frozenset(), 0.0)
 
     # ── Precios ─────────────────────────────────────────────────────────
     def handle_message(self, raw: str) -> None:
@@ -161,12 +176,33 @@ class PriceStream:
                 self.last.pop(sym, None)
         self.subscribed = wanted
         self._last_resub = now
+        if self.symbols_fn is _watchlist_symbols:
+            try:
+                self.min_threshold = _lowest_threshold()
+            except Exception as e:
+                logger.warning(f"No pude leer los umbrales de los usuarios: {type(e).__name__}")
 
     # ── Evaluación de alertas ───────────────────────────────────────────
-    def evaluate(self) -> int:
+    def _worth_evaluating(self) -> bool:
+        """Mira los precios en memoria antes de tocar la base: solo vale la pena si algo
+        superó el umbral más bajo de los usuarios, y no se repite lo mismo por 5 minutos."""
         with self._lock:
-            has_live = bool(self.last)
-        if not has_live:
+            symbols = list(self.last)
+        moved = set()
+        for sym in symbols:
+            q = self.get_quote(sym)
+            if q and abs(q["change_pct"]) >= self.min_threshold:
+                moved.add((sym, int(q["change_pct"])))
+        if not moved:
+            return False
+        key, at = self._last_eval
+        if moved <= key and self.clock() - at < RESUBSCRIBE_SECONDS:
+            return False
+        self._last_eval = (frozenset(moved), self.clock())
+        return True
+
+    def evaluate(self) -> int:
+        if not self._worth_evaluating():
             return 0
         fn = self.evaluate_fn
         if fn is None:
@@ -177,7 +213,8 @@ class PriceStream:
     def _evaluator_loop(self) -> None:
         while not self._stop.wait(self.eval_seconds):
             try:
-                if self.ws is not None and self.clock() - self._last_resub > RESUBSCRIBE_SECONDS:
+                if (self.ws is not None and self.clock() - self._last_resub > RESUBSCRIBE_SECONDS
+                        and _due("price_stream")):
                     self.refresh_subscriptions()
                 self.evaluate()
             except Exception as e:
