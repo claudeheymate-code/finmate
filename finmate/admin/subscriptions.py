@@ -12,6 +12,11 @@ KEY = "admin:subscriptions"
 CYCLES = ("mensual", "anual", "prepago", "por uso", "gratis")
 CURRENCIES = ("USD", "CLP")
 
+NEON = {"detail": "Base de datos", "cost": 0, "cycle": "por uso", "essential": True,
+        "url": "https://console.neon.tech/app/billing",
+        "notes": "Costo variable: se cobra el 1 de cada mes según las horas que estuvo encendida. "
+                 "El estimado sale en «Consumo medido». Si no se paga, el bot deja de funcionar."}
+
 DEFAULTS = [
     {"name": "Railway", "detail": "Servidor del bot y del panel (plan Hobby)", "cost": 5, "currency": "USD",
      "cycle": "mensual", "renews_on": "", "url": "https://railway.com/account/billing", "essential": True,
@@ -27,8 +32,7 @@ DEFAULTS = [
     {"name": "Chip prepago (+56 9 4061 3812)", "detail": "Número de WhatsApp del bot", "cost": 0, "currency": "CLP",
      "cycle": "mensual", "renews_on": "", "url": "", "essential": True,
      "notes": "Recargar periódicamente para que la compañía no dé de baja el número. Completa el monto de la recarga."},
-    {"name": "Neon (Postgres)", "detail": "Base de datos", "cost": 0, "currency": "USD", "cycle": "gratis",
-     "renews_on": "", "url": "https://console.neon.tech", "essential": False, "notes": "Plan gratis."},
+    {"name": "Neon (Postgres)", "currency": "USD", "renews_on": "", **NEON},
     {"name": "Upstash (Redis)", "detail": "Caché", "cost": 0, "currency": "USD", "cycle": "gratis",
      "renews_on": "", "url": "https://console.upstash.com", "essential": False, "notes": "Plan gratis."},
     {"name": "OpenAI (transcripción de podcasts)", "detail": "Opcional", "cost": 0, "currency": "USD", "cycle": "prepago",
@@ -42,6 +46,10 @@ def list_subscriptions() -> list:
     if data is None:
         data = [dict(d, id=uuid.uuid4().hex[:8]) for d in DEFAULTS]
         save_json(KEY, data)
+    for d in data:
+        if d["name"].startswith("Neon") and d["cycle"] == "gratis" and d.get("notes") == "Plan gratis.":
+            d.update(NEON)                  # dic 2026: se acabó el plan gratis
+            save_json(KEY, data)
     return data
 
 
