@@ -58,6 +58,7 @@ def fake(monkeypatch):
     monkeypatch.setattr(settings, "FINTOC_PUBLIC_KEY", "pk_test_x")
     monkeypatch.setattr(settings, "FINTOC_WEBHOOK_SECRET", "whsec")
     monkeypatch.setattr(httpx, "request", f)
+    monkeypatch.setattr(bank, "test_mode", lambda: False)
     monkeypatch.setattr(bank, "SYNC_IN_BACKGROUND", False)
     return f
 
@@ -281,3 +282,17 @@ def test_bot_nunca_pide_claves(client, fake):
     s.close()
     out = run_tool("get_bank_connections", {}, user_id=uid, phone="x")
     assert "Banco de Chile" in out and TOKEN not in out
+
+
+def test_con_claves_de_prueba_solo_la_ve_el_administrador(app, fake, monkeypatch):
+    monkeypatch.setattr(bank, "test_mode", lambda: "_test_" in settings.FINTOC_SECRET_KEY)
+    monkeypatch.setattr(settings, "WHATSAPP_RECIPIENTS", ["whatsapp:+56966660088"])
+    dueno, otro = app.test_client(), app.test_client()
+    dueno.post("/api/auth/dev-login", json={"phone": "+56966660088"}, headers=H)
+    otro.post("/api/auth/dev-login", json={"phone": "+56966660089"}, headers=H)
+    r = dueno.get("/api/bancos").get_json()
+    assert r["enabled"] and r["test"]
+    assert not otro.get("/api/bancos").get_json()["enabled"]
+    assert otro.post("/api/bancos/conectar", json={"consent": True}, headers=H).status_code == 404
+    monkeypatch.setattr(settings, "FINTOC_SECRET_KEY", "sk_live_x")
+    assert otro.get("/api/bancos").get_json()["enabled"]

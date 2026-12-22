@@ -65,6 +65,20 @@ def enabled() -> bool:
     return fintoc.configured() and bool(settings.FLASK_SECRET_KEY)
 
 
+def test_mode() -> bool:
+    return "_test_" in settings.FINTOC_SECRET_KEY
+
+
+def enabled_for(phone) -> bool:
+    """Con claves de prueba solo la ven los números del administrador (WHATSAPP_RECIPIENTS):
+    los demás usuarios no podrían conectar su banco real."""
+    if not enabled():
+        return False
+    from finmate.services.usage import phone_key
+
+    return not test_mode() or phone_key(phone) in {phone_key(p) for p in settings.WHATSAPP_RECIPIENTS}
+
+
 # ── Texto del banco → comercio y categoría ──────────────────────────────
 
 def _plain(text: str) -> str:

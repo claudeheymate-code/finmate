@@ -342,6 +342,7 @@
     async function load() {
       const r = await api("GET", "/bancos");
       $("#bancos").hidden = !r.enabled;
+      if (r.test) $("#bancos .card-head p").textContent = "Modo de prueba: solo lo ves tú y funciona con bancos ficticios";
       items = r.items; max = r.max || 3; draw(); form(false);
     }
     // La primera lectura tarda unos segundos: se refresca un par de veces.

@@ -42,11 +42,11 @@ def test_costo_y_proyeccion():
 
 
 def test_admin_muestra_y_cambia_el_plan(admin):  # noqa: F811
-    assert admin.get("/admin/api/resumen").get_json()["usage"]["neon"]["plan"] == "scale"
+    assert admin.get("/admin/api/resumen").get_json()["usage"]["neon"]["plan"] == "launch"
     assert admin.put("/admin/api/precios", headers=H, json={"neon_plan": "gratis"}).status_code == 400
-    assert admin.put("/admin/api/precios", headers=H, json={"neon_plan": "launch"}).status_code == 200
+    assert admin.put("/admin/api/precios", headers=H, json={"neon_plan": "scale"}).status_code == 200
     n = admin.get("/admin/api/resumen").get_json()["usage"]["neon"]
-    assert n["plan"] == "launch" and n["price_cu_hour"] == 0.106
+    assert n["plan"] == "scale" and n["price_cu_hour"] == 0.222
 
 
 def test_neon_deja_de_figurar_gratis():

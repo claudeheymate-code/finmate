@@ -3,9 +3,15 @@
 
 def tool_get_bank_connections(user_id: int, _input: dict) -> str:
     from config import settings
+    from finmate.db.models import User, get_session
     from finmate.services import bank
 
-    if not bank.enabled():
+    s = get_session()
+    try:
+        user = s.get(User, user_id)
+    finally:
+        s.close()
+    if user is None or not bank.enabled_for(user.phone):
         return "La conexión con bancos todavía no está disponible en Finmate. Puede mandar su cartola en PDF o foto por aquí."
     url = f"{settings.PANEL_BASE_URL.rstrip('/')}/panel/gastos#bancos"
     rows = bank.connections(user_id)
