@@ -856,7 +856,7 @@ cuando el usuario escribe, `webhook` llama `daily_brief.deliver_pending_brief` �
   usuario). Comentarios: solo cuentas con la casilla activada, posts de 1-24 h con respuestas, máx.
   `X_REPLIES_PER_POST`, una vez por post. Tests: `tests/test_x.py` (8). Suite 274/274.
 
-## 21 dic 2026 — Inspección de seguridad y correcciones (no subido aún)
+## 21 dic 2026 — Inspección de seguridad y correcciones (en producción)
 
 - **Ingreso al panel (`web/login_codes.py`, tabla `login_codes`):** intentos descontados en una sola sentencia
   (aguanta solicitudes simultáneas), 5 intentos por código, 10 códigos por número al día, 60 s entre códigos
@@ -876,3 +876,18 @@ cuando el usuario escribe, `webhook` llama `daily_brief.deliver_pending_brief` �
 - Otros: CSV sin fórmulas, IP desde `X-Real-IP`, montos `nan`/`inf` rechazados, `pypdf` 6.21.4 y
   `lxml_html_clean` 0.4.8. Tablas nuevas: las crea `init_db()` solo.
 - Tests: `tests/test_seguridad_dic2026.py`. 308/308.
+
+## 22 dic 2026 — Conectar el banco (Fintoc) y ahorro de base de datos (no subido aún)
+
+- **Bancos:** el usuario conecta su cuenta en Mis gastos → "Tus bancos" y sus movimientos llegan solos. Detalle,
+  variables, límites y pasos en `docs/09_BANCOS_FINTOC.md`. Código: `data_sources/fintoc.py` (cliente),
+  `services/bank.py` (reglas), `agent/bank_tools.py` (tool `get_bank_connections`), rutas `/api/bancos*`,
+  `POST /fintoc/webhook` (firmado), tablas `bank_links` y `bank_movements`. Sin `FINTOC_SECRET_KEY` y
+  `FINTOC_PUBLIC_KEY` la tarjeta no aparece y nada cambia. Probado solo con un Fintoc simulado.
+- El `link_token` va cifrado con una clave derivada de `FLASK_SECRET_KEY`: **si se cambia `FLASK_SECRET_KEY`,
+  todos los usuarios tienen que volver a conectar su banco**.
+- **Ahorro de base (`services/db_saver.py`):** Neon gratis da 100 CU-horas al mes y el 17 dic se agotaron porque
+  los jobs de 3-5 min no dejaban dormir la base. Ahora, fuera de lun-vie 8:00-18:35, noticias/alertas/watchlist
+  corren juntos cada 30-60 min; `workday.tick_needed` y `PriceStream._worth_evaluating` miran memoria antes de
+  consultar. **Un job nuevo y frecuente tiene que pasar por `_off_hours_skip`.**
+- La demo pública no se regeneró. 339/339 tests (`tests/test_bancos.py`, `tests/test_ahorro_base.py`).

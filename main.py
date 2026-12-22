@@ -149,11 +149,54 @@ def health():
     return {"status": "ok", "timestamp": datetime.utcnow().isoformat()}
 
 
+@app.post("/fintoc/webhook")
+def fintoc_webhook():
+    """Avisos de Fintoc: hay movimientos nuevos o un banco pide volver a conectarse."""
+    from flask import request
+
+    from finmate.data_sources import fintoc
+    from finmate.services import bank
+
+    if not fintoc.valid_signature(request.get_data(cache=True), request.headers.get("Fintoc-Signature")):
+        return {"error": "firma_invalida"}, 403
+    event = request.get_json(silent=True)
+    if isinstance(event, dict):
+        bank.handle_event(event)
+    return {"ok": True}
+
+
 # ============================================================
 # Scheduler Jobs
 # ============================================================
+def _off_hours_skip(job: str) -> bool:
+    """Fuera del horario de mercado los trabajos frecuentes corren cada 30-60 min
+    para que la base de datos pueda dormir (ver services/db_saver.py)."""
+    from finmate.services.db_saver import due
+
+    return not due(job)
+
+
+def _every(minutes: int):
+    """Cada N minutos en punto (:00, :03, :06…) para que todos los trabajos coincidan."""
+    return CronTrigger(minute=f"*/{minutes}") if 0 < minutes < 60 and 60 % minutes == 0 else IntervalTrigger(minutes=minutes)
+
+
+def run_bank_sync():
+    """Job 3 veces al día: movimientos nuevos de los bancos conectados."""
+    try:
+        from finmate.services.bank import sync_all
+
+        n = sync_all()
+        if n:
+            logger.info(f"Bancos: {n} movimiento(s) nuevos")
+    except Exception as e:
+        logger.error(f"Error actualizando los bancos (no afecta el resto del bot): {e}")
+
+
 def run_alert_check():
     """Job: chequea y envía alertas en tiempo real."""
+    if _off_hours_skip("alert_check"):
+        return
     logger.info("⏰ Ejecutando chequeo de alertas programado...")
     engine = AlertEngine()
     asyncio.run(engine.check_and_send_alerts())
@@ -170,8 +213,10 @@ def run_workday_briefs():
     """Job cada 5 min: resumen de inicio y de cierre de la jornada de cada usuario
     (reemplaza a las "alertas de apertura/cierre" que nunca se implementaron)."""
     try:
-        from finmate.services.workday import run_workday_tick
+        from finmate.services.workday import run_workday_tick, tick_needed
 
+        if not tick_needed():
+            return
         n = run_workday_tick()
         if n:
             logger.info(f"Jornada: {n} resumen(es) enviados")
@@ -190,6 +235,8 @@ def run_watchlist_alert_check():
     la misma razón: que un problema en ese módulo no le impida ni siquiera
     arrancar al resto del bot.
     """
+    if _off_hours_skip("watchlist"):
+        return
     logger.info("⏰ Ejecutando chequeo de alertas de watchlist...")
     try:
         from finmate.alerts.watchlist_alerts import check_watchlist_alerts
@@ -202,6 +249,8 @@ def run_watchlist_alert_check():
 def run_news_alert_check():
     """Job: noticias nuevas de los activos de cada usuario (Etapa A).
     Separado y con su propio try/except, igual que las alertas de watchlist."""
+    if _off_hours_skip("news"):
+        return
     try:
         from finmate.alerts.news_alerts import check_news_alerts
 
@@ -293,7 +342,7 @@ def start_scheduler():
     # Chequeo de alertas cada X minutos (solo en horario de mercado: 7am - 11pm)
     scheduler.add_job(
         run_alert_check,
-        IntervalTrigger(minutes=ALERT_CHECK_INTERVAL_MINUTES),
+        _every(ALERT_CHECK_INTERVAL_MINUTES),
         id="alert_check",
         name="Chequeo de alertas",
         replace_existing=True,
@@ -323,7 +372,7 @@ def start_scheduler():
     # que un error aquí nunca afecte earnings/macro/noticias.
     scheduler.add_job(
         run_watchlist_alert_check,
-        IntervalTrigger(minutes=ALERT_CHECK_INTERVAL_MINUTES),
+        _every(ALERT_CHECK_INTERVAL_MINUTES),
         id="watchlist_alert_check",
         name="Chequeo de alertas de watchlist",
         replace_existing=True,
@@ -332,7 +381,7 @@ def start_scheduler():
     # Noticias de los activos de cada usuario (Etapa A de fuentes)
     scheduler.add_job(
         run_news_alert_check,
-        IntervalTrigger(minutes=settings.NEWS_CHECK_INTERVAL_MINUTES),
+        _every(settings.NEWS_CHECK_INTERVAL_MINUTES),
         id="news_alert_check",
         name="Alertas de noticias por usuario",
         replace_existing=True,
@@ -386,8 +435,12 @@ def start_scheduler():
     )
 
     # Jornada de cada usuario: resumen al inicio y al cierre (revisa cada 5 min)
-    scheduler.add_job(run_workday_briefs, IntervalTrigger(minutes=5),
+    scheduler.add_job(run_workday_briefs, _every(5),
                       id="workday_briefs", name="Resúmenes de jornada", replace_existing=True)
+
+    # Bancos conectados (Fintoc): respaldo de los avisos que llegan a /fintoc/webhook
+    scheduler.add_job(run_bank_sync, CronTrigger(hour="9,14,20", minute=0),
+                      id="bank_sync", name="Movimientos bancarios", replace_existing=True)
 
     # Seguridad: chequeo diario (4:17) y revisión mensual el día 1 a las 10:07, hora de Chile
     scheduler.add_job(run_security_daily, CronTrigger(hour=4, minute=17),
