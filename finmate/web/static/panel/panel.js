@@ -43,7 +43,7 @@
     if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
     // Sin respuesta en un tiempo razonable se avisa, en vez de quedar "Cargando…" para siempre.
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), path === "/chat" ? 90000 : 20000);
+    const timer = setTimeout(() => ctrl.abort(), path === "/chat" || path === "/finanzas/boleta" ? 90000 : 20000);
     opts.signal = ctrl.signal;
     let r;
     try { r = await fetch("/api" + path, opts); }
@@ -341,8 +341,13 @@
     }
     async function load() {
       const r = await api("GET", "/bancos");
-      $("#bancos").hidden = !r.enabled;
-      if (r.test) $("#bancos .card-head p").textContent = "Modo de prueba: solo lo ves tú y funciona con bancos ficticios";
+      $("#bancos").hidden = false;
+      if (!r.enabled) {            // todavía sin acceso a bancos reales
+        $("#b-sub").textContent = "Muy pronto vas a poder conectar tu cuenta y tus gastos llegarán solos. Por ahora, sube tus boletas o tu cartola aquí abajo.";
+        $("#b-open").hidden = true; $("#b-form").hidden = true;
+        return;
+      }
+      if (r.test) $("#b-sub").textContent = "Modo de prueba: solo lo ves tú y funciona con bancos ficticios";
       items = r.items; max = r.max || 3; draw(); form(false);
     }
     // La primera lectura tarda unos segundos: se refresca un par de veces.
@@ -382,7 +387,20 @@
   async function pageGastos() {
     const now = new Date();
     const state = { year: now.getFullYear(), month: now.getMonth() + 1, cat: null, sel: null, items: [], newCat: null, cats: [] };
-    const prevYM = () => (state.month === 1 ? [state.year - 1, 12] : [state.year, state.month - 1]);
+    const isNow = () => state.year === now.getFullYear() && state.month === now.getMonth() + 1;
+    const iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    async function goMonth(year, month) {
+      state.year = year; state.month = month; state.cat = null; state.sel = null;
+      drawMonth();
+      try { await loadSummary(); await loadList(); } catch (e) { $("#g-stats").innerHTML = box("error-box", e.message); }
+    }
+    function drawMonth() {
+      $("#m-label").textContent = cap(MONTHS[state.month - 1]) + " " + state.year;
+      $("#m-next").disabled = isNow();
+    }
+    $("#m-prev").addEventListener("click", () => (state.month === 1 ? goMonth(state.year - 1, 12) : goMonth(state.year, state.month - 1)));
+    $("#m-next").addEventListener("click", () => (state.month === 12 ? goMonth(state.year + 1, 1) : goMonth(state.year, state.month + 1)));
+    drawMonth();
 
     async function loadSummary() {
       const r = await api("GET", "/finanzas/resumen?anio=" + state.year + "&mes=" + state.month);
@@ -396,7 +414,7 @@
       $("#g-stats").innerHTML =
         '<section class="card glass stat"><p class="label">Gastado en ' + esc(MONTHS[a.month - 1]) + '</p><p class="value">' + esc(clp(a.total_gastos)) + '</p><p class="sub">' + a.count + " gastos registrados</p></section>" +
         '<section class="card glass stat"><p class="label">Gastado en ' + esc(MONTHS[p.month - 1]) + '</p><p class="value">' + esc(clp(p.total_gastos)) + '</p><p class="sub">Mes anterior</p></section>' +
-        '<section class="card glass stat"><p class="label">Diferencia</p><p class="value ' + (diff > 0 ? "down" : "up") + '">' + esc(clp(diff, true)) + '</p><p class="sub">' + (diff > 0 ? "Vas gastando más que el mes pasado" : "Vas gastando menos que el mes pasado") + "</p></section>";
+        '<section class="card glass stat"><p class="label">Diferencia</p><p class="value ' + (diff > 0 ? "down" : "up") + '">' + esc(clp(diff, true)) + '</p><p class="sub">' + (diff > 0 ? "Vas gastando más que el mes pasado" : diff < 0 ? "Vas gastando menos que el mes pasado" : "Igual que el mes pasado") + "</p></section>";
       const toParts = (m) => m.categories.map((c) => ({ name: c.name, value: c.amount, color: catColor(c.name) }));
       donut($("#g-cur"), toParts(a), { money: clp, centerLabel: "Total", selected: state.cat, onPick: pickCat });
       donut($("#g-ytd"), toParts(y), { money: clp, centerLabel: "Total " + y.year });
@@ -419,8 +437,8 @@
       state.items = r.items.filter((t) => t.amount < 0);
       $("#g-list-title").textContent = state.cat ? "Gastos en " + state.cat : "Todos los gastos";
       $("#g-list").innerHTML = state.items.map((t) =>
-        '<li><button type="button" data-tx="' + t.id + '" aria-pressed="' + (state.sel === t.id) + '"><span class="dot" style="width:10px;height:10px;background:' + (catColor(t.category)) + '"></span><span class="grow"><span class="strong">' + esc(t.description || t.occasion || "Gasto") + '</span><span class="meta">' + esc([t.occasion, fmtDate(t.date), state.cat ? "" : t.category, t.from_bank ? "desde tu banco" : ""].filter(Boolean).join(" · ")) + '</span></span><span class="strong">' + esc(clp(-t.amount)) + "</span></button></li>"
-      ).join("") || '<li class="empty">No hay gastos ' + (state.cat ? "en esta categoría " : "") + "este mes.</li>";
+        '<li><button type="button" data-tx="' + t.id + '" aria-pressed="' + (state.sel === t.id) + '"><span class="dot" style="width:10px;height:10px;background:' + (catColor(t.category)) + '"></span><span class="grow"><span class="strong">' + esc(t.description || t.merchant || t.occasion || "Gasto") + '</span><span class="meta">' + esc([t.merchant !== t.description ? t.merchant : "", t.occasion, fmtDate(t.date), state.cat ? "" : t.category, t.from_bank ? "desde tu banco" : ""].filter(Boolean).join(" · ")) + '</span></span><span class="strong">' + esc(clp(-t.amount)) + "</span></button></li>"
+      ).join("") || '<li class="empty">No hay gastos ' + (state.cat ? "en esta categoría " : "") + (isNow() ? "este mes" : "en " + MONTHS[state.month - 1]) + ".</li>";
       document.querySelectorAll("[data-tx]").forEach((b) => b.addEventListener("click", () => { state.sel = Number(b.dataset.tx); state.note = ""; renderDetail(); loadListSel(); }));
       renderDetail();
     }
@@ -431,11 +449,26 @@
       if (!t) { el.innerHTML = '<div class="empty" style="text-align:center;min-height:300px;display:flex;align-items:center;justify-content:center"><p>Toca un gasto para ver el detalle y cambiarle la categoría.</p></div>'; return; }
       const opts = (state.cats.indexOf(t.category) < 0 ? [t.category].concat(state.cats) : state.cats).map((c) => '<option value="' + esc(c) + '"' + (c === t.category ? " selected" : "") + ">" + esc(c) + "</option>").join("");
       el.innerHTML =
-        "<h2>" + esc(t.description || t.occasion || "Gasto") + '</h2><p class="faint small" style="margin:4px 0 16px">' + esc(fmtDate(t.date)) + " · " + esc(clp(-t.amount)) + "</p>" +
-        (t.has_receipt ? '<div class="receipt" role="img" aria-label="Boleta"><p style="text-align:center;font-weight:700">' + esc(t.merchant || "Boleta") + '</p><div class="line"><span>TOTAL</span><span>' + esc(clp(-t.amount)) + "</span></div></div>" : '<p class="faint small">Este gasto no tiene foto de boleta.</p>') +
+        "<h2>" + esc(t.description || t.merchant || t.occasion || "Gasto") + '</h2><p class="faint small" style="margin:4px 0 16px">' + esc(fmtDate(t.date)) + " · " + esc(clp(-t.amount)) + "</p>" +
+        (t.has_receipt || t.from_bank ? '<p class="faint small">' + (t.from_bank ? "Llegó desde tu banco" : "Leído de una boleta") + "</p>" : "") +
         '<dl class="kv"><div><dt>Comercio</dt><dd>' + esc(t.merchant || "—") + "</dd></div><div><dt>Ocasión</dt><dd>" + esc(t.occasion || "—") + "</dd></div></dl>" +
         '<div class="field" style="margin-top:16px"><label for="recat">Categoría</label><select id="recat">' + opts + '</select></div><p class="faint small" style="margin-top:6px">Al cambiarla, la torta se actualiza.</p>' + (state.note ? '<p class="up small" style="margin-top:6px">' + esc(state.note) + "</p>" : "") +
-        '<div style="margin-top:16px"><button class="btn ghost" type="button" id="del-tx">Borrar gasto</button></div>';
+        '<div class="bank-actions" style="margin-top:16px"><button class="btn ghost" type="button" id="ed-tx">Editar</button><button class="btn ghost" type="button" id="del-tx">Borrar gasto</button></div>' +
+        '<form id="ed-form" hidden style="margin-top:16px"><div class="form-grid2">' +
+        '<div class="field"><label for="e-amt">Monto (CLP)</label><input id="e-amt" type="number" inputmode="numeric" min="1" step="1" required value="' + Math.round(-t.amount) + '"></div>' +
+        '<div class="field"><label for="e-date">Fecha</label><input id="e-date" type="date" required max="' + iso(new Date()) + '" value="' + esc(t.date) + '"></div>' +
+        '<div class="field"><label for="e-mer">Comercio</label><input id="e-mer" maxlength="200" value="' + esc(t.merchant) + '"></div>' +
+        '<div class="field"><label for="e-desc">Descripción</label><input id="e-desc" maxlength="200" value="' + esc(t.description) + '"></div>' +
+        '<div class="field"><label for="e-occ">Ocasión (opcional)</label><input id="e-occ" maxlength="200" value="' + esc(t.occasion) + '"></div></div>' +
+        '<div class="bank-actions" style="margin-top:12px"><button class="btn" type="submit">Guardar cambios</button></div><div id="ed-msg" style="margin-top:10px"></div></form>';
+      $("#ed-tx").addEventListener("click", () => { $("#ed-form").hidden = !$("#ed-form").hidden; });
+      $("#ed-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+          await api("PATCH", "/finanzas/movimientos/" + t.id, { amount: $("#e-amt").value, date: $("#e-date").value, merchant: $("#e-mer").value, description: $("#e-desc").value, occasion: $("#e-occ").value });
+          state.note = "Cambios guardados."; await loadSummary(); await loadList();
+        } catch (err) { $("#ed-msg").innerHTML = box("error-box", err.message); }
+      });
       $("#recat").addEventListener("change", async (e) => {
         const r = await api("PATCH", "/finanzas/movimientos/" + t.id, { category: e.target.value });
         state.note = r.also_changed ? "También cambié " + r.also_changed + (r.also_changed === 1 ? " gasto" : " gastos") + " del mismo comercio." : t.from_bank ? "Anotado: los próximos de este comercio llegarán en esta categoría." : "";
@@ -453,15 +486,96 @@
     }
     function updateSave() { $("#t-save").disabled = !(Number($("#t-amt").value) > 0 && state.newCat); }
     $("#t-amt").addEventListener("input", updateSave);
+    let fromReceipt = false, read = [];
+    const say = (html) => { $("#tx-msg").innerHTML = html; };
+    const DUP = "Ojo: ya llegó desde tu banco un gasto por el mismo monto en esos días. Si es el mismo, borra uno de los dos.";
+    function openForm(it) {
+      it = it || {}; fromReceipt = !!it.receipt;
+      $("#r-multi").hidden = true; $("#tx-form").hidden = false; $("#t-date").max = iso(new Date());
+      $("#t-amt").value = it.amount || ""; $("#t-date").value = it.date || iso(new Date());
+      $("#t-mer").value = it.merchant || ""; $("#t-desc").value = it.description || ""; $("#t-occ").value = "";
+      state.newCat = state.cats.indexOf(it.category) >= 0 ? it.category : null;
+      renderNewCats(); updateSave();
+    }
+    function closeForms() { $("#tx-form").hidden = true; $("#r-multi").hidden = true; read = []; fromReceipt = false; }
+    async function saved(msg, dup, date) {
+      closeForms();
+      say(box("ok-box", msg) + (dup ? box("error-box", DUP) : ""));
+      if (date) { const [y, m] = date.split("-").map(Number); state.year = y; state.month = m; }
+      state.cat = null; state.sel = null; drawMonth(); await loadSummary(); await loadList();
+    }
+    $("#r-hand").addEventListener("click", () => { say(""); openForm(); $("#t-amt").focus(); });
+    $("#t-cancel").addEventListener("click", () => { say(""); closeForms(); });
+    $("#r-cancel").addEventListener("click", () => { say(""); closeForms(); });
     $("#tx-form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const cat = state.newCat, date = $("#t-date").value;
+      $("#t-save").disabled = true;
       try {
-        const saved = await api("POST", "/finanzas/movimientos", { tipo: "gasto", amount: $("#t-amt").value, category: state.newCat, occasion: $("#t-occ").value, description: $("#t-desc").value });
-        $("#tx-msg").innerHTML = box("ok-box", "Listo: el gasto quedó en " + state.newCat + " y la torta se actualizó.") +
-          (saved.maybe_duplicate ? box("error-box", "Ojo: ya llegó desde tu banco un gasto por el mismo monto en esos días. Si es el mismo, borra uno de los dos.") : "");
-        state.cat = state.newCat; state.newCat = null; e.target.reset(); renderNewCats(); updateSave();
-        await loadSummary(); await loadList();
-      } catch (err) { $("#tx-msg").innerHTML = box("error-box", err.message); }
+        const r = await api("POST", "/finanzas/movimientos", { tipo: "gasto", amount: $("#t-amt").value, category: cat, date: date, merchant: $("#t-mer").value, occasion: $("#t-occ").value, description: $("#t-desc").value, from_receipt: fromReceipt });
+        await saved("Listo: el gasto quedó en " + cat + ".", r.maybe_duplicate, date);
+      } catch (err) { say(box("error-box", err.message)); updateSave(); }
+    });
+    // Foto → se achica en el celular (pesa menos y llega más rápido) → se lee → el usuario revisa y guarda.
+    const LIMIT = 1400000;
+    const toB64 = (blob) => new Promise((ok, fail) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(",")[1]); f.onerror = () => fail(new Error("No pudimos abrir el archivo.")); f.readAsDataURL(blob); });
+    async function shrink(file) {
+      if (file.type === "application/pdf") {
+        if (file.size > LIMIT) throw new Error("El PDF es muy pesado. Mándaselo al bot por WhatsApp, que acepta archivos más grandes.");
+        return file;
+      }
+      const url = URL.createObjectURL(file);
+      try {
+        const img = new Image();
+        await new Promise((ok, fail) => { img.onload = ok; img.onerror = () => fail(new Error("No pudimos abrir la foto. Intenta con una en JPG o PNG.")); img.src = url; });
+        for (const [side, q] of [[1800, 0.85], [1500, 0.75], [1200, 0.6]]) {
+          const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+          const c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+          const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+          const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", q));
+          if (blob && blob.size <= LIMIT) return blob;
+        }
+        throw new Error("La foto es muy pesada. Intenta con otra.");
+      } finally { URL.revokeObjectURL(url); }
+    }
+    function drawRead() {
+      $("#r-list").innerHTML = read.map((it, n) =>
+        '<li><input type="checkbox" data-rk="' + n + '" id="rk' + n + '"' + (it.amount ? " checked" : " disabled") + '><label class="grow" for="rk' + n + '"><span class="strong">' + esc(it.merchant || it.description || "Gasto") + " · " + esc(it.amount ? clp(it.amount) : it.original) + '</span><br><span class="faint small">' + esc(fmtDate(it.date)) + (it.amount ? "" : " · no está en pesos: anótalo a mano") + '</span></label><div class="field"><select data-rc="' + n + '" aria-label="Categoría">' +
+        state.cats.map((c) => '<option value="' + esc(c) + '"' + (c === it.category ? " selected" : "") + ">" + esc(c) + "</option>").join("") + "</select></div></li>").join("");
+      document.querySelectorAll("[data-rk]").forEach((b) => b.addEventListener("change", countRead));
+      countRead();
+    }
+    const picked = () => read.filter((it, n) => { const b = document.querySelector('[data-rk="' + n + '"]'); return b && b.checked; });
+    function countRead() { const n = picked().length; $("#r-save").disabled = !n; $("#r-save").textContent = "Guardar " + n + (n === 1 ? " gasto" : " gastos"); }
+    $("#r-multi").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      document.querySelectorAll("[data-rc]").forEach((s) => { read[Number(s.dataset.rc)].category = s.value; });
+      const items = picked();
+      $("#r-save").disabled = true;
+      try {
+        const r = await api("POST", "/finanzas/movimientos/lote", { items: items.map((it) => ({ tipo: "gasto", amount: it.amount, category: it.category, date: it.date, merchant: it.merchant, description: it.description, from_receipt: true })) });
+        await saved("Listo: guardamos " + r.saved + (r.saved === 1 ? " gasto." : " gastos."), r.maybe_duplicate, items.map((it) => it.date).sort().pop());
+      } catch (err) { say(box("error-box", err.message)); countRead(); }
+    });
+    $("#r-file").addEventListener("change", async (e) => {
+      const file = e.target.files[0]; e.target.value = "";
+      if (!file) return;
+      const btn = document.querySelector(".file-btn");
+      closeForms(); btn.classList.add("busy"); say('<p class="muted">Leyendo la boleta… puede tardar unos segundos.</p>');
+      try {
+        const r = await api("POST", "/finanzas/boleta", { data: await toB64(await shrink(file)) });
+        if (r.items.length === 1) {
+          const it = r.items[0];
+          openForm(Object.assign({ receipt: true }, it));
+          say(it.amount ? box("ok-box", "Leímos la boleta. Revisa que esté bien y guárdala.")
+                        : box("error-box", "La boleta está en otra moneda (" + it.original + "). Escribe cuánto fue en pesos."));
+        } else {
+          read = r.items; $("#r-multi").hidden = false; drawRead();
+          say(box("ok-box", "Encontramos " + r.items.length + " gastos. Desmarca los que no quieras guardar."));
+        }
+      } catch (err) { say(box("error-box", err.message)); }
+      finally { btn.classList.remove("busy"); }
     });
     $("#g-all").addEventListener("click", () => { state.cat = null; state.sel = null; loadSummary(); loadList(); });
     // Mis categorías: activar/sacar las por defecto, agregar y sacar las propias
@@ -494,7 +608,6 @@
       await loadSummary(); await loadList();
     } catch (e) { $("#g-stats").innerHTML = box("error-box", e.message); }
     try { await initBanks(async () => { await loadSummary(); await loadList(); }); } catch (e) { /* sin bancos: el resto de la pestaña sigue igual */ }
-    void prevYM;
   }
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   function fmtDate(iso) { if (!iso) return ""; const [y, m, d] = iso.split("-").map(Number); return d + " " + MONTHS[m - 1].slice(0, 3); void y; }
@@ -563,6 +676,7 @@
     try {
       const a = await api("GET", "/avisos");
       $("#a-thr").value = a.watchlist_threshold_pct; $("#a-weekly").checked = a.weekly_summary_enabled;
+      if ($("#a-spw")) { $("#a-spw").checked = a.spend_weekly_enabled !== false; $("#a-spm").checked = a.spend_monthly_enabled !== false; }
       if ($("#a-news")) $("#a-news").value = a.news_max_per_day;
       if ($("#a-earn")) $("#a-earn").value = a.earnings_alerts || "mine";
       if ($("#a-macro")) $("#a-macro").checked = !!a.macro_alerts;
@@ -632,6 +746,7 @@
       if ($("#a-earn")) body.earnings_alerts = $("#a-earn").value;
       if ($("#a-macro")) body.macro_alerts = $("#a-macro").checked;
       if ($("#a-mnews")) body.market_news_alerts = $("#a-mnews").checked;
+      if ($("#a-spw")) { body.spend_weekly_enabled = $("#a-spw").checked; body.spend_monthly_enabled = $("#a-spm").checked; }
       try { await api("PUT", "/avisos", body); $("#a-msg").innerHTML = '<span class="up small">Avisos guardados.</span>'; } catch (err) { $("#a-msg").innerHTML = box("error-box", err.message); }
     });
   }
