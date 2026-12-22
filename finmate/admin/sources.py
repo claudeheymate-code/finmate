@@ -170,6 +170,18 @@ def _t_forexfactory():
     return bool(evs), f"{len(evs)} eventos esta semana ({banks} de bancos centrales)"
 
 
+def _t_fintoc():
+    from config import settings
+    from finmate.data_sources import fintoc
+
+    if not settings.FINTOC_PUBLIC_KEY:
+        return False, "Falta FINTOC_PUBLIC_KEY en Railway"
+    n = fintoc.ping()
+    mode = "prueba" if "_test_" in settings.FINTOC_SECRET_KEY else "real"
+    hook = "avisos automáticos activos" if settings.FINTOC_WEBHOOK_SECRET else "sin avisos automáticos (se actualiza 3 veces al día)"
+    return True, f"Conectado en modo {mode} · {n} conexión(es) · {hook}"
+
+
 def _t_x():
     from finmate.data_sources import x_posts
     from finmate.services import x_feed
@@ -235,6 +247,11 @@ SOURCES = [
      "used_for": "Agenda de la semana (lunes), «hoy» y «mañana» en la jornada, recordatorios y la tool get_calendar.",
      "plan": "Público, sin clave. Se baja 1 vez al día; si el Banco Central no responde, usa sus fechas oficiales guardadas.",
      "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"},
+    {"id": "fintoc", "name": "Fintoc (bancos)", "kind": "Bancos", "env": "FINTOC_SECRET_KEY", "test": _t_fintoc,
+     "gives": "Movimientos de las cuentas corrientes y vista que cada usuario conecta (solo lectura).",
+     "used_for": "Registrar solos los gastos e ingresos en «Mis gastos».",
+     "plan": "Pago: el precio se acuerda con Fintoc. Modo de prueba gratis con claves sk_test_ / pk_test_.",
+     "url": "https://docs.fintoc.com/guides/movements/overview-data-aggregation"},
     {"id": "x", "name": "X (Twitter)", "kind": "Redes sociales", "env": "X_BEARER_TOKEN", "test": _t_x,
      "gives": "Posts (y si se activa, comentarios) de las cuentas elegidas en «Cuentas de X», más abajo.",
      "used_for": "Tool get_x_posts, «En X» en el resumen de inicio (lo que menciona los activos de cada usuario).",
