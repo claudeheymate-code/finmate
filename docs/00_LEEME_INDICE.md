@@ -30,6 +30,8 @@ pensada para trabajar con Claude Code. Consolidado el 29 oct 2026 desde el proye
 - `Finmate_Guia_Completa.pdf` / `.docx` — guía de usuario original.
 - `Claude outputs/Finmate_Costos.xlsx` — estimación de costos.
 
+- `09_BANCOS_FINTOC.md` — conectar el banco del usuario: cómo funciona, límites y activación.
+
 ## Cómo pedirle cosas a Claude Code
 
 - "Leé `docs/03_ESTADO_ACTUAL_Y_PROXIMOS_PASOS.md` y arrancá la siguiente fase del plan."

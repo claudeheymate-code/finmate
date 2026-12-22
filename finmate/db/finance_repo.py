@@ -309,7 +309,11 @@ def list_transactions(
         if category:
             q = q.filter(Transaction.category == category)
         rows = q.order_by(Transaction.date.desc(), Transaction.id.desc()).all()
-        return [tx_to_dict(t) for t in rows]
+        from finmate.db.models import BankMovement
+
+        bank = {r[0] for r in session.query(BankMovement.transaction_id).filter(
+            BankMovement.user_id == user_id, BankMovement.transaction_id.isnot(None))}
+        return [{**tx_to_dict(t), "from_bank": t.id in bank} for t in rows]
     finally:
         session.close()
 

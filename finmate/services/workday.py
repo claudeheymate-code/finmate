@@ -194,6 +194,50 @@ def due_edges(user_id: int, tz_name: str, now: Optional[dt.datetime] = None) -> 
     return out
 
 
+_edge_times: Optional[set] = None         # {(zona, "HH:MM")} de todos los usuarios; None = leer de nuevo
+_last_tick: Optional[dt.datetime] = None
+
+
+def _read_edges(users: list) -> None:
+    global _edge_times
+    from finmate.db.settings_repo import get_notification_settings
+
+    try:
+        found = set()
+        for uid, _phone, tz_name, _name in users:
+            s = get_notification_settings(uid)
+            if s.get("workday_enabled", True):
+                found |= {(tz_name, s["workday_start"]), (tz_name, s["workday_end"])}
+        _edge_times = found
+    except Exception as e:  # noqa: BLE001
+        _edge_times = None
+        logger.warning(f"Jornada: no pude leer los horarios: {type(e).__name__}")
+
+
+def forget_edges() -> None:
+    """Alguien cambió su jornada: el próximo tick vuelve a leer los horarios."""
+    global _edge_times
+    _edge_times = None
+
+
+def tick_needed(now: Optional[dt.datetime] = None) -> bool:
+    """Evita despertar la base cada 5 minutos: de noche y el fin de semana solo se
+    consulta si a alguien le toca un resumen (o una vez por tramo, ver db_saver)."""
+    global _last_tick
+    from finmate.services.db_saver import due
+
+    now = now or dt.datetime.now(dt.timezone.utc)
+    last, _last_tick = _last_tick, now
+    if due("workday", now) or _edge_times is None or last is None:
+        return True
+    for tz_name, hm in _edge_times:
+        local, t = now.astimezone(_tz(tz_name)), _hm(hm)
+        edge = local.replace(hour=t.hour, minute=t.minute, second=0, microsecond=0)
+        if last < edge <= now:
+            return True
+    return False
+
+
 def run_workday_tick(now: Optional[dt.datetime] = None) -> int:
     """Manda los resúmenes de inicio/cierre que correspondan. Devuelve cuántos mandó."""
     from finmate.db.state_store import load_json, save_json
@@ -204,7 +248,9 @@ def run_workday_tick(now: Optional[dt.datetime] = None) -> int:
     cutoff = (base - dt.timedelta(days=4)).isoformat()
     sent = {k: v for k, v in sent.items() if k.rsplit(":", 1)[-1] >= cutoff or v >= cutoff}
     n = 0
-    for uid, phone, tz_name, name in _approved_users():
+    users = _approved_users()
+    _read_edges(users)
+    for uid, phone, tz_name, name in users:
         try:
             for edge, day in due_edges(uid, tz_name, now):
                 key = f"{uid}:{edge}:{day}"

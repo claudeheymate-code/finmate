@@ -21,6 +21,7 @@ un `phone` propagado desde el orquestador.
 import logging
 from typing import Optional
 
+from finmate.agent.bank_tools import tool_get_bank_connections
 from finmate.agent.document_tools import tool_add_expenses_batch, tool_import_portfolio
 from finmate.agent.fund_tools import (
     tool_follow_fund,
@@ -464,6 +465,12 @@ TOOLS = [
         },
     },
     {
+        "name": "get_bank_connections",
+        "description": "Estado de los bancos que el usuario conectó para que sus gastos lleguen solos, y dónde conectarlos. "
+                       "Usar cuando pregunte por conectar su banco o por gastos que no aparecen.",
+        "input_schema": {"type": "object", "properties": {}, "required": []},
+    },
+    {
         "name": "get_panel_link",
         "description": "Le manda al usuario, en un mensaje aparte de WhatsApp, un link para que entre a su panel web de Finmate sin contraseña (un solo uso, 15 minutos). Usar cuando pida 'panel', 'la web', 'entrar a la app', 'ver mi portafolio en la web' o quiera cambiar ajustes visualmente.",
         "input_schema": {"type": "object", "properties": {}},
@@ -616,6 +623,7 @@ def _news_profile():
 
 # Tools que operan sobre datos del usuario (necesitan user_id).
 _USER_SCOPED_TOOLS = {
+    "get_bank_connections": tool_get_bank_connections,
     "get_calendar": tool_get_calendar,
     "get_portfolio": lambda user_id, _input: tool_get_portfolio(user_id),
     "add_to_portfolio": tool_add_to_portfolio,

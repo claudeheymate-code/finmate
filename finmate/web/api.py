@@ -15,6 +15,8 @@ from flask import Blueprint, g, jsonify, request
 
 from config import settings
 from finmate.db import finance_repo, news_repo, personality_repo, repository, settings_repo
+from finmate.data_sources import fintoc
+from finmate.services import bank
 from finmate.services import funds as funds_service
 from finmate.services import portfolio as portfolio_service
 from finmate.services import quotes
@@ -479,7 +481,8 @@ def finanzas_crear():
         occasion=(b.get("occasion") or "").strip()[:200],
         merchant=(b.get("merchant") or "").strip()[:200],
     )
-    return jsonify(finance_repo.tx_to_dict(tx)), 201
+    dup = bank.similar_from_bank(g.user.id, tx.amount, tx.date.date())
+    return jsonify({**finance_repo.tx_to_dict(tx), "maybe_duplicate": dup}), 201
 
 
 @api_bp.patch("/finanzas/movimientos/<int:tx_id>")
@@ -496,7 +499,10 @@ def finanzas_editar(tx_id):
         if k in b:
             fields[k] = (b.get(k) or "").strip()[:limit]
     tx = finance_repo.update_transaction(g.user.id, tx_id, **fields)
-    return jsonify(tx) if tx else _err("Movimiento no encontrado.", 404)
+    if not tx:
+        return _err("Movimiento no encontrado.", 404)
+    also = bank.learn_category(g.user.id, tx_id, fields["category"]) if "category" in fields else 0
+    return jsonify({**tx, "also_changed": also})
 
 
 @api_bp.delete("/finanzas/movimientos/<int:tx_id>")
@@ -504,6 +510,72 @@ def finanzas_editar(tx_id):
 def finanzas_borrar(tx_id):
     ok = finance_repo.delete_transaction(g.user.id, tx_id)
     return jsonify({"ok": True}) if ok else _err("Movimiento no encontrado.", 404)
+
+
+# ------------------------------------------------------------------
+# Bancos conectados (Fintoc)
+# ------------------------------------------------------------------
+@api_bp.get("/bancos")
+@api_login_required
+def bancos():
+    if not bank.enabled():
+        return jsonify({"enabled": False, "items": []})
+    return jsonify({"enabled": True, "items": bank.connections(g.user.id), "max": bank.MAX_LINKS_PER_USER})
+
+
+@api_bp.post("/bancos/conectar")
+@api_login_required
+def bancos_conectar():
+    """Primer paso: abre el intento. La clave del banco se escribe en la ventana de Fintoc."""
+    if not bank.enabled():
+        return _err("La conexión con bancos no está disponible.", 404)
+    if _body().get("consent") is not True:
+        return _err("Falta tu autorización para leer los movimientos.")
+    try:
+        return jsonify({"widget_token": fintoc.create_link_intent(), "public_key": settings.FINTOC_PUBLIC_KEY})
+    except (fintoc.FintocError, KeyError) as e:
+        logger.error(f"Banco: no pude abrir la conexión: {e}")
+        return _err("No pudimos abrir la conexión con los bancos. Intenta en unos minutos.", 502)
+
+
+@api_bp.post("/bancos")
+@api_login_required
+def bancos_guardar():
+    if not bank.enabled():
+        return _err("La conexión con bancos no está disponible.", 404)
+    b = _body()
+    token = str(b.get("exchange_token") or "")
+    if b.get("consent") is not True or not token or len(token) > 300:
+        return _err("La conexión no se completó. Intenta de nuevo.")
+    try:
+        return jsonify(bank.connect(g.user.id, token, bank.start_date(str(b.get("since") or "mes")))), 201
+    except ValueError as e:
+        return _err(str(e))
+    except fintoc.FintocError as e:
+        logger.error(f"Banco: no pude guardar la conexión: {e}")
+        return _err("El banco no confirmó la conexión. Intenta de nuevo.", 502)
+
+
+@api_bp.post("/bancos/<int:bank_id>/actualizar")
+@api_login_required
+def bancos_actualizar(bank_id):
+    res = bank.request_sync(g.user.id, bank_id)
+    if res == "no_existe":
+        return _err("Banco no encontrado.", 404)
+    if res == "espera":
+        return _err("Se actualizó hace muy poco. Prueba en 5 minutos.", 429)
+    return jsonify({"ok": True})
+
+
+@api_bp.delete("/bancos/<int:bank_id>")
+@api_login_required
+def bancos_desconectar(bank_id):
+    res = bank.disconnect(g.user.id, bank_id, delete_data=_body().get("delete_data") is True)
+    if res is None:
+        return _err("Banco no encontrado.", 404)
+    if res is False:
+        return _err("Fintoc no confirmó la desconexión. Intenta de nuevo en unos minutos.", 502)
+    return jsonify({"ok": True})
 
 
 # ------------------------------------------------------------------

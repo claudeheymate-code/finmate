@@ -41,7 +41,7 @@ _SCAN_RE = re.compile(
 
 _AUTH_PATHS = ("/api/auth/", "/admin/login/google", "/admin/oauth/callback", "/admin/api/dev-login",
                "/panel/entrar")
-_EXEMPT = ("/whatsapp/webhook", "/health")          # Meta firma sus llamadas; Railway revisa /health
+_EXEMPT = ("/whatsapp/webhook", "/fintoc/webhook", "/health")          # Meta firma sus llamadas; Railway revisa /health
 _MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -172,6 +172,16 @@ CSP = ("default-src 'self'; "
        "object-src 'none'")
 
 
+def csp_for(path: str) -> str:
+    """El panel puede abrir la ventana de Fintoc (conectar un banco), solo si está configurado."""
+    from config import settings
+
+    if not settings.FINTOC_PUBLIC_KEY or not path.startswith("/panel/"):
+        return CSP
+    return (CSP.replace("script-src 'self'; ", "script-src 'self' https://js.fintoc.com; ")
+            .replace("connect-src 'self'; ", "connect-src 'self' https://*.fintoc.com; frame-src 'self' https://*.fintoc.com; "))
+
+
 def _after(resp):
     h = resp.headers
     h.setdefault("X-Content-Type-Options", "nosniff")
@@ -182,7 +192,7 @@ def _after(resp):
     if request.is_secure or request.headers.get("X-Forwarded-Proto") == "https":
         h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     if (resp.mimetype or "").startswith("text/html"):
-        h.setdefault("Content-Security-Policy", CSP)
+        h.setdefault("Content-Security-Policy", csp_for(request.path))
     if request.path.startswith(("/api/", "/admin/")):
         h.setdefault("Cache-Control", "no-store")
     h.pop("Server", None)

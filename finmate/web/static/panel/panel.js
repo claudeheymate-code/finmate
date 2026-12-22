@@ -289,6 +289,94 @@
     load(); loadWatch(); initFunds();
   }
 
+  // ---------- Bancos conectados (Fintoc) ----------
+  function loadFintoc() {
+    if (window.Fintoc) return Promise.resolve(window.Fintoc);
+    return new Promise((ok, fail) => {
+      const s = document.createElement("script");
+      s.src = "https://js.fintoc.com/v1/";
+      s.onload = () => (window.Fintoc ? ok(window.Fintoc) : fail(new Error("No se pudo abrir la ventana del banco. Intenta de nuevo.")));
+      s.onerror = () => { s.remove(); fail(new Error("No se pudo abrir la ventana del banco. Revisa tu internet o desactiva el bloqueador de anuncios.")); };
+      document.head.appendChild(s);
+    });
+  }
+  async function initBanks(reload) {
+    const msg = (html) => { $("#b-msg").innerHTML = html; };
+    let items = [], max = 3, confirmId = null;
+    function form(open) { $("#b-form").hidden = !open; $("#b-open").hidden = open || items.length >= max; if (!open) { $("#b-ok").checked = false; $("#b-go").disabled = true; } }
+    function when(iso) {
+      if (!iso) return "trayendo tus movimientos…";
+      const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+      return "actualizado " + (min < 2 ? "recién" : min < 60 ? "hace " + min + " min" : min < 1440 ? "hace " + Math.round(min / 60) + " h" : "el " + fmtDate(iso.slice(0, 10)));
+    }
+    function draw() {
+      $("#b-open").textContent = items.length ? "Conectar otro" : "Conectar banco";
+      $("#b-list").innerHTML = items.map((b) => {
+        const ok = b.status === "active";
+        const acts = confirmId === b.id
+          ? '<div class="bank-actions"><button type="button" class="btn ghost" data-boff="' + b.id + '">Desconectar y dejar los gastos</button><button type="button" class="btn ghost" data-bdel="' + b.id + '">Desconectar y borrar los gastos</button><button type="button" class="btn ghost" data-bno="1">Cancelar</button></div>'
+          : '<div class="bank-actions">' + (ok ? '<button type="button" class="btn ghost" data-bsync="' + b.id + '">Actualizar</button>' : '<button type="button" class="btn" data-bre="1">Volver a conectar</button>') + '<button type="button" class="btn ghost" data-bask="' + b.id + '">Desconectar</button></div>';
+        return '<li><div class="grow"><p class="strong">' + esc(b.bank) + '</p><p class="small ' + (ok ? "faint" : "down") + '">' +
+          esc(ok ? when(b.last_sync) + " · " + b.imported + " movimientos" : "El banco pide que vuelvas a conectarte") + "</p></div>" + acts + "</li>";
+      }).join("");
+      const on = (sel, fn) => document.querySelectorAll("#b-list " + sel).forEach((el) => el.addEventListener("click", () => fn(el)));
+      on("[data-bask]", (el) => { confirmId = Number(el.dataset.bask); draw(); });
+      on("[data-bno]", () => { confirmId = null; draw(); });
+      on("[data-bre]", () => { msg(""); form(true); });
+      on("[data-boff]", (el) => off(el, el.dataset.boff, false));
+      on("[data-bdel]", (el) => off(el, el.dataset.bdel, true));
+      on("[data-bsync]", async (el) => {
+        el.disabled = true;
+        try { await api("POST", "/bancos/" + el.dataset.bsync + "/actualizar"); msg('<span class="up small">Buscando movimientos nuevos…</span>'); await settle(); }
+        catch (e) { msg(box("error-box", e.message)); el.disabled = false; }
+      });
+    }
+    async function off(el, id, del) {
+      el.disabled = true;
+      try {
+        await api("DELETE", "/bancos/" + id, { delete_data: del });
+        confirmId = null; await load(); await reload();
+        msg('<span class="up small">' + (del ? "Listo: banco desconectado y sus gastos borrados." : "Listo: banco desconectado. Tus gastos siguen aquí.") + "</span>");
+      } catch (e) { msg(box("error-box", e.message)); el.disabled = false; }
+    }
+    async function load() {
+      const r = await api("GET", "/bancos");
+      $("#bancos").hidden = !r.enabled;
+      items = r.items; max = r.max || 3; draw(); form(false);
+    }
+    // La primera lectura tarda unos segundos: se refresca un par de veces.
+    async function settle() {
+      for (const ms of [4000, 9000]) { await new Promise((ok) => setTimeout(ok, ms)); await load(); await reload(); }
+      msg("");
+    }
+    $("#b-open").addEventListener("click", () => { msg(""); form(true); });
+    $("#b-cancel").addEventListener("click", () => form(false));
+    $("#b-ok").addEventListener("change", (e) => { $("#b-go").disabled = !e.target.checked; });
+    $("#b-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const since = $("#b-since").value;
+      $("#b-go").disabled = true; msg("");
+      const again = () => { $("#b-go").disabled = !$("#b-ok").checked; };
+      try {
+        const [F, r] = await Promise.all([loadFintoc(), api("POST", "/bancos/conectar", { consent: true })]);
+        const widget = F.create({
+          publicKey: r.public_key, widgetToken: r.widget_token,
+          onSuccess: async (intent) => {
+            try {
+              const b = await api("POST", "/bancos", { exchange_token: intent.exchangeToken || intent.exchange_token, since: since, consent: true });
+              await load();
+              msg('<span class="up small">Listo: ' + esc(b.bank) + " quedó conectado. Estamos trayendo tus movimientos.</span>");
+              await settle();
+            } catch (err) { msg(box("error-box", err.message)); again(); }
+          },
+          onExit: again,
+        });
+        widget.open();
+      } catch (err) { msg(box("error-box", err.message)); again(); }
+    });
+    await load();
+  }
+
   // ---------- Gastos ----------
   async function pageGastos() {
     const now = new Date();
@@ -330,9 +418,9 @@
       state.items = r.items.filter((t) => t.amount < 0);
       $("#g-list-title").textContent = state.cat ? "Gastos en " + state.cat : "Todos los gastos";
       $("#g-list").innerHTML = state.items.map((t) =>
-        '<li><button type="button" data-tx="' + t.id + '" aria-pressed="' + (state.sel === t.id) + '"><span class="dot" style="width:10px;height:10px;background:' + (catColor(t.category)) + '"></span><span class="grow"><span class="strong">' + esc(t.description || t.occasion || "Gasto") + '</span><span class="meta">' + esc([t.occasion, fmtDate(t.date), state.cat ? "" : t.category].filter(Boolean).join(" · ")) + '</span></span><span class="strong">' + esc(clp(-t.amount)) + "</span></button></li>"
+        '<li><button type="button" data-tx="' + t.id + '" aria-pressed="' + (state.sel === t.id) + '"><span class="dot" style="width:10px;height:10px;background:' + (catColor(t.category)) + '"></span><span class="grow"><span class="strong">' + esc(t.description || t.occasion || "Gasto") + '</span><span class="meta">' + esc([t.occasion, fmtDate(t.date), state.cat ? "" : t.category, t.from_bank ? "desde tu banco" : ""].filter(Boolean).join(" · ")) + '</span></span><span class="strong">' + esc(clp(-t.amount)) + "</span></button></li>"
       ).join("") || '<li class="empty">No hay gastos ' + (state.cat ? "en esta categoría " : "") + "este mes.</li>";
-      document.querySelectorAll("[data-tx]").forEach((b) => b.addEventListener("click", () => { state.sel = Number(b.dataset.tx); renderDetail(); loadListSel(); }));
+      document.querySelectorAll("[data-tx]").forEach((b) => b.addEventListener("click", () => { state.sel = Number(b.dataset.tx); state.note = ""; renderDetail(); loadListSel(); }));
       renderDetail();
     }
     function loadListSel() { document.querySelectorAll("[data-tx]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.tx) === state.sel))); }
@@ -345,10 +433,11 @@
         "<h2>" + esc(t.description || t.occasion || "Gasto") + '</h2><p class="faint small" style="margin:4px 0 16px">' + esc(fmtDate(t.date)) + " · " + esc(clp(-t.amount)) + "</p>" +
         (t.has_receipt ? '<div class="receipt" role="img" aria-label="Boleta"><p style="text-align:center;font-weight:700">' + esc(t.merchant || "Boleta") + '</p><div class="line"><span>TOTAL</span><span>' + esc(clp(-t.amount)) + "</span></div></div>" : '<p class="faint small">Este gasto no tiene foto de boleta.</p>') +
         '<dl class="kv"><div><dt>Comercio</dt><dd>' + esc(t.merchant || "—") + "</dd></div><div><dt>Ocasión</dt><dd>" + esc(t.occasion || "—") + "</dd></div></dl>" +
-        '<div class="field" style="margin-top:16px"><label for="recat">Categoría</label><select id="recat">' + opts + '</select></div><p class="faint small" style="margin-top:6px">Al cambiarla, la torta se actualiza.</p>' +
+        '<div class="field" style="margin-top:16px"><label for="recat">Categoría</label><select id="recat">' + opts + '</select></div><p class="faint small" style="margin-top:6px">Al cambiarla, la torta se actualiza.</p>' + (state.note ? '<p class="up small" style="margin-top:6px">' + esc(state.note) + "</p>" : "") +
         '<div style="margin-top:16px"><button class="btn ghost" type="button" id="del-tx">Borrar gasto</button></div>';
       $("#recat").addEventListener("change", async (e) => {
-        await api("PATCH", "/finanzas/movimientos/" + t.id, { category: e.target.value });
+        const r = await api("PATCH", "/finanzas/movimientos/" + t.id, { category: e.target.value });
+        state.note = r.also_changed ? "También cambié " + r.also_changed + (r.also_changed === 1 ? " gasto" : " gastos") + " del mismo comercio." : t.from_bank ? "Anotado: los próximos de este comercio llegarán en esta categoría." : "";
         state.cat = e.target.value; await loadSummary(); await loadList();
       });
       $("#del-tx").addEventListener("click", async () => {
@@ -366,8 +455,9 @@
     $("#tx-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
-        await api("POST", "/finanzas/movimientos", { tipo: "gasto", amount: $("#t-amt").value, category: state.newCat, occasion: $("#t-occ").value, description: $("#t-desc").value });
-        $("#tx-msg").innerHTML = box("ok-box", "Listo: el gasto quedó en " + state.newCat + " y la torta se actualizó.");
+        const saved = await api("POST", "/finanzas/movimientos", { tipo: "gasto", amount: $("#t-amt").value, category: state.newCat, occasion: $("#t-occ").value, description: $("#t-desc").value });
+        $("#tx-msg").innerHTML = box("ok-box", "Listo: el gasto quedó en " + state.newCat + " y la torta se actualizó.") +
+          (saved.maybe_duplicate ? box("error-box", "Ojo: ya llegó desde tu banco un gasto por el mismo monto en esos días. Si es el mismo, borra uno de los dos.") : "");
         state.cat = state.newCat; state.newCat = null; e.target.reset(); renderNewCats(); updateSave();
         await loadSummary(); await loadList();
       } catch (err) { $("#tx-msg").innerHTML = box("error-box", err.message); }
@@ -402,6 +492,7 @@
       applyCats(await api("GET", "/finanzas/categorias"));
       await loadSummary(); await loadList();
     } catch (e) { $("#g-stats").innerHTML = box("error-box", e.message); }
+    try { await initBanks(async () => { await loadSummary(); await loadList(); }); } catch (e) { /* sin bancos: el resto de la pestaña sigue igual */ }
     void prevYM;
   }
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);

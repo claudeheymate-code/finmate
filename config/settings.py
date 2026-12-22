@@ -242,3 +242,9 @@ ADMIN_DEV_LOGIN = os.getenv("ADMIN_DEV_LOGIN", "false").lower() == "true"
 # Los números nuevos que escriben al bot quedan pendientes hasta que el
 # administrador los apruebe en /admin → Inbox. Poner "false" para abrir el bot a todos.
 ACCESS_APPROVAL_REQUIRED = os.getenv("ACCESS_APPROVAL_REQUIRED", "true").lower() == "true"
+
+# --- Bancos conectados (Fintoc). Sin las dos claves, la función no aparece en el panel. ---
+FINTOC_SECRET_KEY = os.getenv("FINTOC_SECRET_KEY", "").strip()
+FINTOC_PUBLIC_KEY = os.getenv("FINTOC_PUBLIC_KEY", "").strip()
+# Opcional: avisos de Fintoc a /fintoc/webhook. Sin esto, se actualiza 3 veces al día.
+FINTOC_WEBHOOK_SECRET = os.getenv("FINTOC_WEBHOOK_SECRET", "").strip()

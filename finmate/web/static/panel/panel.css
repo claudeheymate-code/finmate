@@ -272,3 +272,13 @@ table.cmp { min-width: 0; }
   #fm-mine li .grow { flex-basis: calc(100% - 60px); }
 }
 @media (max-width: 640px) { #fm-rank .grow { flex-basis: 50%; } #fm-rank .fm-rank-n { width: 16px; } }
+
+/* Bancos conectados (Mis gastos) */
+.bank-form { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; max-width: 640px; }
+.bank-form[hidden] { display: none; }
+.bank-form .field { flex: none; }
+.bank-facts { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.bank-consent { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; cursor: pointer; }
+.bank-consent input { width: 22px; height: 22px; flex: none; accent-color: var(--emerald); }
+.bank-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#b-list li { flex-wrap: wrap; }
