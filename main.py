@@ -222,6 +222,9 @@ def run_workday_briefs():
             logger.info(f"Jornada: {n} resumen(es) enviados")
     except Exception as e:
         logger.error(f"Error en los resúmenes de jornada (no afecta el resto del bot): {e}", exc_info=True)
+    from finmate.services import db_meter
+
+    db_meter.flush()            # aprovecha que la base acaba de usarse
 
 
 def run_watchlist_alert_check():
