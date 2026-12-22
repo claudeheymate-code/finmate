@@ -107,3 +107,10 @@ Objetivo: análisis anclado a las posiciones reales.
   - ✔ Verificación: con una key inválida de Finnhub, el bot responde un mensaje claro en vez de romperse.
 - [ ] Semana de prueba con uso real y ajuste fino.
   - ✔ Verificación final: una semana sin que el bot rompa, con las 4 funciones respondiendo bien.
+
+## Bancos conectados (Fintoc) — `docs/09_BANCOS_FINTOC.md`
+
+- [x] Conexión, importación sin duplicados, categorías, desconexión y permisos.
+- [ ] Probar con las claves de prueba de Fintoc.
+- [ ] Acceso real y precio acordado con Fintoc.
+  - ✔ Verificación de cierre: una compra con débito aparece sola en Mis gastos, una sola vez.

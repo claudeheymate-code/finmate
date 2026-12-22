@@ -110,3 +110,10 @@ Registrar cada pago en `Claude outputs/Finmate_Costos.xlsx` (hojas Suscripciones
 
 Listas y probadas (308 tests), pendientes de subir a GitHub. Antes de subir: confirmar que `META_APP_SECRET`
 está en Railway. Detalle en `CLAUDE.md`.
+
+Actualización 22 dic: ya están en producción.
+
+## 22 dic 2026 — Bancos conectados y ahorro de base
+
+Código listo y probado (339 tests, Fintoc simulado), pendiente de subir. Para activarlo: cuenta en Fintoc y sus
+claves en Railway (`docs/09_BANCOS_FINTOC.md`). Partir con las claves de prueba.
