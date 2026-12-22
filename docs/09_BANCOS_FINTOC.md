@@ -22,10 +22,11 @@ usar Claude. Máximo 3 bancos por usuario. Al desconectar se apaga en Fintoc y s
 
 ## Activación
 
-1. Crear la cuenta en https://app.fintoc.com y copiar las claves de prueba (`sk_test_…`, `pk_test_…`).
+1. Crear la cuenta en https://dashboard.fintoc.com y copiar las claves de prueba (`sk_test_…`, `pk_test_…`).
 2. En Railway → Variables: `FINTOC_SECRET_KEY` y `FINTOC_PUBLIC_KEY`.
 3. Admin → Fuentes → "Fintoc (bancos)" → Probar. Después, conectar un banco de prueba en el panel con los usuarios
    de prueba que publica la documentación de Fintoc.
+   Con claves de prueba, la tarjeta solo la ven los números de `WHATSAPP_RECIPIENTS`; con las reales, todos.
 4. Opcional: en Fintoc, crear un webhook a `<PANEL_BASE_URL>/fintoc/webhook` con los eventos
    `account.refresh_intent.succeeded`, `account.refresh_intent.movements_removed` y `link.credentials_changed`, y
    cargar su secreto en `FINTOC_WEBHOOK_SECRET`.
