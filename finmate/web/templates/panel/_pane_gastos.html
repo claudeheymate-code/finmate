@@ -1,6 +1,23 @@
 {# Contenido de la pestaña "gastos". Se incluye en todas las páginas del panel (ver base.html). #}
 <div class="page-head"><div><p class="muted small strong">Finanzas personales</p><h1>Mis gastos</h1></div></div>
 <div class="stats" id="g-stats"><p class="faint">Cargando…</p></div>
+<section class="card glass" id="bancos" hidden>
+  <div class="card-head"><div><h2>Tus bancos</h2><p>Conecta tu cuenta y tus gastos llegan solos</p></div><button class="btn" type="button" id="b-open">Conectar banco</button></div>
+  <ul class="list" id="b-list"></ul>
+  <form id="b-form" class="bank-form" hidden>
+    <ul class="bank-facts">
+      <li>Finmate solo puede leer tus movimientos. No puede transferir ni pagar.</li>
+      <li>Tu clave la escribes en la ventana de Fintoc, la empresa chilena que hace la conexión. Finmate nunca la ve.</li>
+      <li>Llegan tus cuentas corriente y vista en pesos. Las compras con tarjeta de crédito no vienen detalladas: verás solo el pago de la tarjeta.</li>
+      <li>Puedes desconectarla cuando quieras y borrar lo que llegó.</li>
+    </ul>
+    <div class="field"><label for="b-since">Traer movimientos desde</label><select id="b-since"><option value="mes">Este mes</option><option value="3meses">Los últimos 3 meses</option><option value="anio">Comienzo del año</option></select></div>
+    <label class="bank-consent"><input id="b-ok" type="checkbox"><span>Autorizo a Finmate a leer los movimientos de mi cuenta a través de Fintoc para registrar mis gastos e ingresos.</span></label>
+    <a class="small" href="https://claudeheymate-code.github.io/finmate/privacidad.html" target="_blank" rel="noopener">Política de privacidad</a>
+    <div class="bank-actions"><button class="btn" type="submit" id="b-go" disabled>Elegir mi banco</button><button class="btn ghost" type="button" id="b-cancel">Cancelar</button></div>
+  </form>
+  <div id="b-msg" aria-live="polite" style="margin-top:10px"></div>
+</section>
 <div class="row">
   <section class="card glass"><div class="card-head"><div><h2 id="g-cur-title">Este mes</h2><p>Toca una categoría para ver sus gastos</p></div></div><div class="donut-wrap" id="g-cur"></div></section>
   <section class="card glass"><div class="card-head"><div><h2 id="g-ytd-title">En lo que va del año</h2><p>Gastos desde el 1 de enero</p></div></div><div class="donut-wrap" id="g-ytd"></div></section>
