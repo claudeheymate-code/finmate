@@ -329,6 +329,18 @@ def _send(phone: str, reply: str, wa_from: str) -> None:
     logger.info(f"Respuesta a {mask_number(wa_from)} {'enviada' if ok else 'NO enviada'} ({len(reply)} caracteres)")
 
 
+def _deliver_pending(phone: str) -> None:
+    """Lo que no alcanzó a llegar por la ventana de 24 h cerrada (resumen de jornada, resumen
+    de gastos y anuncios del admin): ahora que escribió, sí se puede."""
+    from finmate.admin.announcements import deliver_pending
+    from finmate.services import spending
+    from finmate.services.daily_brief import deliver_pending_brief
+
+    deliver_pending_brief(phone)
+    spending.deliver_pending(phone)
+    deliver_pending(phone)
+
+
 def _answer_meta(msg: dict) -> None:
     import faulthandler
     import sys
@@ -363,18 +375,14 @@ def _answer_meta(msg: dict) -> None:
             morning = handle_morning_reply(phone, msg["text"])
             if morning is not None:
                 if morning:
-                    _send(phone, morning, msg["from"])
+                    _send(phone, morning, msg["from"])     # "Hoy no": lo demás espera a su próximo mensaje
+                else:
+                    _deliver_pending(phone)
                 return
         reply = handle_message(phone, msg["text"], name=msg.get("name") or None)
         if reply:                      # vacío = nota a una noticia, guardada sin responder
             _send(phone, reply, msg["from"])
-        # Lo que no alcanzó a llegar por la ventana de 24 h cerrada (resumen de jornada y
-        # anuncios del admin): ahora que escribió, sí se puede.
-        from finmate.admin.announcements import deliver_pending
-        from finmate.services.daily_brief import deliver_pending_brief
-
-        deliver_pending_brief(phone)
-        deliver_pending(phone)
+        _deliver_pending(phone)
     except Exception as e:
         logger.error(f"Error respondiendo a {mask_number(msg.get('from'))} por Meta: {e}", exc_info=True)
     finally:
@@ -475,6 +483,7 @@ def _process_media(phone: str, msgs: list) -> None:
         text += ("\n" if text else "") + "(Algunos archivos no se pudieron leer: " + "; ".join(problems) + ")"
     reply = handle_message(phone, text, name=msgs[0].get("name") or None, attachments=attachments)
     _send(phone, reply, wa_from)
+    _deliver_pending(phone)
 
 
 def _incoming_meta():
