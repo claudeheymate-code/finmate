@@ -22,7 +22,7 @@ IDLE_SECONDS = 300
 CU = 0.25
 STORAGE_USD_GB = 0.35
 PLANS = {"launch": 0.106, "scale": 0.222}      # USD por CU-hora
-DEFAULT_PLAN = "scale"
+DEFAULT_PLAN = "launch"
 SINCE_KEY = "usage:neon:since"
 
 _lock = threading.Lock()
