@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 try:
     from finmate.db.finance_repo import (
+        today_local,
         add_transaction,
         get_monthly_summary,
         get_recent_transactions,
@@ -176,7 +177,7 @@ def tool_add_expense(user_id: int, tool_input: dict) -> str:
         if date_str:
             transaction_date = datetime.strptime(date_str, "%Y-%m-%d").date()
         else:
-            transaction_date = date.today()
+            transaction_date = today_local()
 
         # Persistir
         add_transaction(
@@ -235,7 +236,7 @@ def tool_get_monthly_summary(user_id: int, tool_input: dict) -> str:
         return _DB_UNAVAILABLE_MSG
 
     try:
-        today = date.today()
+        today = today_local()
         year: int = int(tool_input.get("year") or today.year)
         month: int = int(tool_input.get("month") or today.month)
 
