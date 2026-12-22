@@ -214,6 +214,11 @@ def tool_add_expense(user_id: int, tool_input: dict) -> str:
             "",
             f"Llevas *{gastos_str}* en gastos este mes.",
         ]
+        from finmate.services import bank
+
+        if bank.similar_from_bank(user_id, amount, transaction_date):
+            lines.append("⚠️ Ojo: en esos días ya llegó desde tu banco un movimiento por el mismo monto. "
+                         "Si es el mismo, borra uno en el panel → Gastos.")
         return "\n".join(lines)
 
     except KeyError as exc:
