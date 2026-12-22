@@ -193,6 +193,18 @@ def run_bank_sync():
         logger.error(f"Error actualizando los bancos (no afecta el resto del bot): {e}")
 
 
+def run_spending_summary(kind: str):
+    """Jobs: resumen de gastos de los lunes ("semana") y de fin de mes ("mes")."""
+    try:
+        from finmate.services import bank, spending
+
+        bank.sync_all()             # primero lo último de los bancos conectados
+        n = spending.run(kind)
+        logger.info(f"Gastos: {n} resumen(es) de {kind} enviados")
+    except Exception as e:
+        logger.error(f"Error en el resumen de gastos (no afecta el resto del bot): {e}", exc_info=True)
+
+
 def run_alert_check():
     """Job: chequea y envía alertas en tiempo real."""
     if _off_hours_skip("alert_check"):
@@ -440,6 +452,13 @@ def start_scheduler():
     # Jornada de cada usuario: resumen al inicio y al cierre (revisa cada 5 min)
     scheduler.add_job(run_workday_briefs, _every(5),
                       id="workday_briefs", name="Resúmenes de jornada", replace_existing=True)
+
+    # Resumen de gastos: lunes 8:00 y último día del mes 20:00. La segunda vuelta es por si
+    # el servidor se estaba reiniciando a esa hora; a quien ya le llegó no se le repite.
+    scheduler.add_job(run_spending_summary, CronTrigger(day_of_week="mon", hour=8, minute="0,30"), args=["semana"],
+                      id="spending_week", name="Gastos de la semana", replace_existing=True)
+    scheduler.add_job(run_spending_summary, CronTrigger(day="last", hour=20, minute="0,30"), args=["mes"],
+                      id="spending_month", name="Gastos del mes", replace_existing=True)
 
     # Bancos conectados (Fintoc): respaldo de los avisos que llegan a /fintoc/webhook
     scheduler.add_job(run_bank_sync, CronTrigger(hour="9,14,20", minute=0),
