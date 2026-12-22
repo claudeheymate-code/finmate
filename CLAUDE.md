@@ -900,3 +900,19 @@ cuando el usuario escribe, `webhook` llama `daily_brief.deliver_pending_brief` �
   lo guarda en kv `usage:neon:<AAAA-MM>` sin despertarla y lo muestra en Costos con el mes proyectado. El plan
   (Launch 0,106 / Scale 0,222 por CU-hora) se elige ahí mismo (`admin:prices.neon_plan`, por defecto Scale).
 - Fintoc: código en producción, falta la cuenta y las claves (`docs/09_BANCOS_FINTOC.md`). 344/344 tests.
+
+## 22 dic 2026 (tarde) — Gastos: boletas en el panel, resúmenes de lunes y fin de mes
+
+- **Resúmenes por WhatsApp (`services/spending.py`, sin Claude):** lunes 8:00 (7 días anteriores) y último día del mes
+  20:00, hora de Chile; jobs `spending_week` y `spending_month` con segunda vuelta a los 30 min (no repite: kv
+  `spend:sent`). Antes de armarlos se actualizan los bancos. Con la ventana de 24 h cerrada quedan en
+  `spend:pending:<uid>` y salen con `webhook._deliver_pending` (ahora también tras una foto o el botón del aviso
+  diario). No se escribe a quien no ha anotado gastos en 60 días. Se apagan en Ajustes → Avisos o por chat
+  (`spend_weekly_enabled`, `spend_monthly_enabled`). Tool nueva `get_spending_week`.
+- **Boletas en el panel (`services/receipts.py`, `POST /api/finanzas/boleta`):** el navegador achica la foto, Claude la lee
+  y el usuario revisa antes de guardar; no se guarda la imagen. Máx. 40 por día por usuario. Otra moneda que no sea CLP
+  no se convierte: se pide el monto en pesos. Varios gastos → `POST /api/finanzas/movimientos/lote`.
+- **Mis gastos:** navegar entre meses, editar monto/fecha/comercio, y "Tus bancos" visible para todos (sin acceso real de
+  Fintoc dice "muy pronto"; se activa solo al cargar las claves reales).
+- **Fechas:** usar `finance_repo.today_local()`/`now_local()`, no `date.today()`: el servidor corre en UTC y después de
+  las 21:00 los gastos quedaban con la fecha del día siguiente. 360/360 tests.

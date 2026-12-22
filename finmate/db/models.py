@@ -254,6 +254,8 @@ class NotificationSettings(Base):
     workday_start = Column(String(5), nullable=True)      # "HH:MM" (None = 08:30)
     workday_end = Column(String(5), nullable=True)        # "HH:MM" (None = 18:30)
     workday_weekends = Column(Boolean, nullable=True)     # None = no (solo lunes a viernes)
+    spend_weekly_enabled = Column(Boolean, nullable=True)   # resumen de gastos de los lunes (None = sí)
+    spend_monthly_enabled = Column(Boolean, nullable=True)  # resumen de gastos de fin de mes (None = sí)
     updated_at = Column(
         DateTime, default=dt.datetime.utcnow, onupdate=dt.datetime.utcnow, nullable=False
     )
@@ -577,6 +579,8 @@ _ADDED_COLUMNS = {
         "workday_start": "VARCHAR(5)",
         "workday_end": "VARCHAR(5)",
         "workday_weekends": "BOOLEAN",
+        "spend_weekly_enabled": "BOOLEAN",
+        "spend_monthly_enabled": "BOOLEAN",
     },
     "transactions": {
         "occasion": "VARCHAR(200)",

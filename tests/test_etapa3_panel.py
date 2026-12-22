@@ -15,7 +15,7 @@ def test_acceso_muestra_login_de_desarrollo(app):
 
 def test_paginas_con_sesion(client):
     for path, marker in (("/panel/", "Tu plata, de un vistazo"), ("/panel/inversiones", "Top 3 ganadoras"),
-                         ("/panel/gastos", "Registrar un gasto"), ("/panel/ajustes", "Personalidad del bot")):
+                         ("/panel/gastos", "Agregar gastos"), ("/panel/ajustes", "Personalidad del bot")):
         r = client.get(path)
         assert r.status_code == 200, path
         html = r.get_data(as_text=True)

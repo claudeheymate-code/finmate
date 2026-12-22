@@ -1,8 +1,10 @@
 {# Contenido de la pestaña "gastos". Se incluye en todas las páginas del panel (ver base.html). #}
-<div class="page-head"><div><p class="muted small strong">Finanzas personales</p><h1>Mis gastos</h1></div></div>
+<div class="page-head"><div><p class="muted small strong">Finanzas personales</p><h1>Mis gastos</h1></div>
+  <div class="month-nav" role="group" aria-label="Mes que estás viendo"><button class="btn ghost" type="button" id="m-prev" aria-label="Mes anterior">‹</button><span class="strong" id="m-label" aria-live="polite"></span><button class="btn ghost" type="button" id="m-next" aria-label="Mes siguiente">›</button></div></div>
 <div class="stats" id="g-stats"><p class="faint">Cargando…</p></div>
 <section class="card glass" id="bancos" hidden>
-  <div class="card-head"><div><h2>Tus bancos</h2><p>Conecta tu cuenta y tus gastos llegan solos</p></div><button class="btn" type="button" id="b-open">Conectar banco</button></div>
+  <div class="card-head"><div><h2>Tus bancos</h2><p id="b-sub">Conecta tu cuenta y tus gastos llegan solos</p></div><button class="btn" type="button" id="b-open">Conectar banco</button></div>
+  <p class="small muted" style="margin-top:6px">Banco de Chile, Santander, Itaú, BICE, Scotiabank, BCI y BancoEstado</p>
   <ul class="list" id="b-list"></ul>
   <form id="b-form" class="bank-form" hidden>
     <ul class="bank-facts">
@@ -17,6 +19,30 @@
     <div class="bank-actions"><button class="btn" type="submit" id="b-go" disabled>Elegir mi banco</button><button class="btn ghost" type="button" id="b-cancel">Cancelar</button></div>
   </form>
   <div id="b-msg" aria-live="polite" style="margin-top:10px"></div>
+</section>
+<section class="card glass" id="boleta">
+  <div class="card-head"><div><h2>Agregar gastos</h2><p>Sube la foto de una boleta y leemos el monto, o anótalo a mano. No necesitas tener un banco conectado.</p></div></div>
+  <div class="bank-actions" id="r-start">
+    <label class="btn file-btn" for="r-file">Subir boleta</label><input class="sr-only" id="r-file" type="file" accept="image/*,application/pdf">
+    <button class="btn ghost" type="button" id="r-hand">Anotar a mano</button>
+  </div>
+  <p class="faint small" style="margin-top:10px">Foto o PDF. También puedes mandársela al bot por WhatsApp. No guardamos la foto.</p>
+  <div id="tx-msg" aria-live="polite" style="margin-top:12px"></div>
+  <form id="tx-form" hidden>
+    <div class="form-grid2">
+      <div class="field"><label for="t-amt">Monto (CLP)</label><input id="t-amt" type="number" inputmode="numeric" min="1" step="1" required placeholder="Ej: 12990"></div>
+      <div class="field"><label for="t-date">Fecha</label><input id="t-date" type="date" required></div>
+      <div class="field"><label for="t-mer">Comercio</label><input id="t-mer" maxlength="200" placeholder="Ej: Jumbo"></div>
+      <div class="field"><label for="t-desc">Descripción</label><input id="t-desc" maxlength="200" placeholder="Ej: regalo"></div>
+      <div class="field"><label for="t-occ">Ocasión (opcional)</label><input id="t-occ" maxlength="200" placeholder="Ej: cumpleaños de la Cata"></div>
+    </div>
+    <fieldset class="cat-pick"><legend class="label-sm">Categoría</legend><div class="chips" id="t-cats"></div></fieldset>
+    <div class="bank-actions"><button class="btn" type="submit" id="t-save" disabled>Guardar gasto</button><button class="btn ghost" type="button" id="t-cancel">Cancelar</button></div>
+  </form>
+  <form id="r-multi" hidden>
+    <ul class="list" id="r-list"></ul>
+    <div class="bank-actions" style="margin-top:12px"><button class="btn" type="submit" id="r-save">Guardar gastos</button><button class="btn ghost" type="button" id="r-cancel">Cancelar</button></div>
+  </form>
 </section>
 <div class="row">
   <section class="card glass"><div class="card-head"><div><h2 id="g-cur-title">Este mes</h2><p>Toca una categoría para ver sus gastos</p></div></div><div class="donut-wrap" id="g-cur"></div></section>
@@ -34,23 +60,4 @@
   <div class="chips" id="c-list" style="margin-top:4px"></div>
   <form id="c-form" class="cat-add" autocomplete="off"><div class="field"><label for="c-name">Nueva categoría</label><input id="c-name" maxlength="30" placeholder="Ej: Bencina"></div><button class="btn" type="submit">Agregar</button></form>
   <div id="c-msg" style="margin-top:10px"></div>
-</section>
-<section class="card glass" id="boleta">
-  <div class="card-head"><div><h2>Registrar un gasto</h2><p>Cuéntanos la ocasión y elige la categoría. Pronto podrás subir la foto de la boleta y Finmate leerá el monto solo.</p></div><span class="faint small">También por WhatsApp: “gasté 8 lucas en el almuerzo”</span></div>
-  <form id="tx-form">
-    <div class="steps">
-      <div class="drop"><span class="strong">Foto de la boleta</span><span class="small faint">Próximamente: la lectura automática llega en la etapa 5</span></div>
-      <div style="display:flex;flex-direction:column;gap:12px">
-        <div class="field"><label for="t-occ">¿Cuál fue la ocasión?</label><input id="t-occ" maxlength="200" placeholder="Ej: cumpleaños de la Cata"></div>
-        <div class="field"><label for="t-amt">Monto (CLP)</label><input id="t-amt" type="number" min="1" step="1" required placeholder="Ej: 12990"></div>
-        <div class="field"><label for="t-desc">Descripción</label><input id="t-desc" maxlength="200" placeholder="Ej: regalo"></div>
-      </div>
-      <fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;min-width:0">
-        <legend class="label-sm" style="padding:0;margin-bottom:8px">Categoría</legend>
-        <div class="chips" id="t-cats"></div>
-        <button class="btn" type="submit" id="t-save" disabled>Guardar gasto</button>
-      </fieldset>
-    </div>
-  </form>
-  <div id="tx-msg" style="margin-top:14px"></div>
 </section>

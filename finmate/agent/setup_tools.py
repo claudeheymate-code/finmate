@@ -104,6 +104,8 @@ def tool_get_notification_settings(user_id: int) -> str:
         f"Avisos de noticias de tus activos: hasta {n['news_max_per_day']} por día "
         f"({'apagados' if n['news_max_per_day'] == 0 else 'activos'}).\n"
         f"Resumen semanal (domingo): {'activado' if n['weekly_summary_enabled'] else 'desactivado'}.\n"
+        f"Resumen de gastos: los lunes a las 8:00 {'activado' if n['spend_weekly_enabled'] else 'desactivado'}; "
+        f"el último día del mes a las 20:00 {'activado' if n['spend_monthly_enabled'] else 'desactivado'}.\n"
         f"Resultados de empresas: {_EARN[n['earnings_alerts']]}.\n"
         f"Datos macro: {'sí' if n['macro_alerts'] else 'no'}. "
         f"Noticias generales del mercado: {'sí' if n['market_news_alerts'] else 'no'}.\n"
@@ -133,6 +135,8 @@ def tool_set_notification_settings(user_id: int, tool_input: dict) -> str:
             workday_start=tool_input.get("workday_start"),
             workday_end=tool_input.get("workday_end"),
             workday_weekends=tool_input.get("workday_weekends"),
+            spend_weekly_enabled=tool_input.get("spend_weekly_enabled"),
+            spend_monthly_enabled=tool_input.get("spend_monthly_enabled"),
         )
     except ValueError as e:
         return f"No pude guardar ese ajuste: {e}"

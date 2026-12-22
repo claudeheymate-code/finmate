@@ -114,3 +114,9 @@ Objetivo: análisis anclado a las posiciones reales.
 - [ ] Probar con las claves de prueba de Fintoc.
 - [ ] Acceso real y precio acordado con Fintoc.
   - ✔ Verificación de cierre: una compra con débito aparece sola en Mis gastos, una sola vez.
+
+## Gastos: boletas y resúmenes (22 dic 2026)
+
+- [x] Subir boletas (foto o PDF) desde el panel, revisar y guardar.
+- [x] Resumen de los lunes y de fin de mes por WhatsApp.
+  - ✔ Verificación de cierre: el lunes 28 dic a las 8:00 llega el resumen, y el 31 dic a las 20:00 el del mes.

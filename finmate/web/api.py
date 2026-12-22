@@ -16,7 +16,7 @@ from flask import Blueprint, g, jsonify, request
 from config import settings
 from finmate.db import finance_repo, news_repo, personality_repo, repository, settings_repo
 from finmate.data_sources import fintoc
-from finmate.services import bank
+from finmate.services import bank, receipts
 from finmate.services import funds as funds_service
 from finmate.services import portfolio as portfolio_service
 from finmate.services import quotes
@@ -62,7 +62,7 @@ def _num(raw):
 
 
 def _year_month():
-    today = dt.date.today()
+    today = finance_repo.today_local()
     try:
         year = int(request.args.get("anio") or today.year)
         month = int(request.args.get("mes") or today.month)
@@ -451,38 +451,79 @@ def finanzas_movimientos():
     return jsonify({"items": finance_repo.list_transactions(g.user.id, year, month, cat)})
 
 
+def _date_field(value):
+    """Fecha AAAA-MM-DD. None si viene vacía; ValueError si no sirve."""
+    if not value:
+        return None
+    d = dt.date.fromisoformat(str(value)[:10])
+    if not dt.date(2000, 1, 1) <= d <= finance_repo.today_local() + dt.timedelta(days=1):
+        raise ValueError
+    return d
+
+
+def _tx_fields(b: dict):
+    """(campos, None) para guardar un movimiento, o (None, mensaje de error)."""
+    tipo = str(b.get("tipo") or "gasto").lower()
+    amount = _num(b.get("amount"))
+    if tipo not in ("gasto", "ingreso"):
+        return None, "Tipo inválido (gasto o ingreso)."
+    if amount is None or amount <= 0:
+        return None, "El monto tiene que ser mayor a cero."
+    resolved = finance_repo.resolve_category(g.user.id, str(b.get("category") or ""))
+    if tipo == "gasto" and not resolved:
+        return None, "Elige una categoría."
+    try:
+        date = _date_field(b.get("date"))
+    except ValueError:
+        return None, "Fecha inválida: usa una fecha de hoy o anterior."
+    text = lambda k, n: str(b.get(k) or "").strip()[:n]  # noqa: E731
+    return {
+        "amount": -abs(amount) if tipo == "gasto" else abs(amount),
+        "category": resolved or finance_repo.FALLBACK_CATEGORY,
+        "description": text("description", 500), "occasion": text("occasion", 200), "merchant": text("merchant", 200),
+        "date": date, "receipt_url": "boleta" if b.get("from_receipt") is True else None,
+    }, None
+
+
 @api_bp.post("/finanzas/movimientos")
 @api_login_required
 def finanzas_crear():
-    b = _body()
-    tipo = (b.get("tipo") or "gasto").lower()
-    amount = _num(b.get("amount"))
-    category = b.get("category") or ""
-    if tipo not in ("gasto", "ingreso"):
-        return _err("Tipo inválido (gasto o ingreso).")
-    if amount is None or amount <= 0:
-        return _err("El monto tiene que ser mayor a cero.")
-    resolved = finance_repo.resolve_category(g.user.id, category)
-    if tipo == "gasto" and not resolved:
-        return _err("Elige una categoría.")
-    category = resolved or finance_repo.FALLBACK_CATEGORY
-    date = None
-    if b.get("date"):
-        try:
-            date = dt.date.fromisoformat(b["date"])
-        except ValueError:
-            return _err("Fecha inválida (AAAA-MM-DD).")
-    tx = finance_repo.add_transaction(
-        user_id=g.user.id,
-        amount=-abs(amount) if tipo == "gasto" else abs(amount),
-        category=category,
-        description=(b.get("description") or "").strip()[:500],
-        date=date,
-        occasion=(b.get("occasion") or "").strip()[:200],
-        merchant=(b.get("merchant") or "").strip()[:200],
-    )
+    fields, error = _tx_fields(_body())
+    if error:
+        return _err(error)
+    tx = finance_repo.add_transaction(user_id=g.user.id, **fields)
     dup = bank.similar_from_bank(g.user.id, tx.amount, tx.date.date())
     return jsonify({**finance_repo.tx_to_dict(tx), "maybe_duplicate": dup}), 201
+
+
+@api_bp.post("/finanzas/movimientos/lote")
+@api_login_required
+def finanzas_crear_lote():
+    """Varios gastos de una vez (varias boletas en una foto, o una cartola)."""
+    items = _body().get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= receipts.MAX_ITEMS:
+        return _err("No hay gastos para guardar.")
+    ready = []
+    for n, b in enumerate(items, 1):
+        fields, error = _tx_fields(b if isinstance(b, dict) else {})
+        if error:                       # se revisa todo antes de guardar: o entran todos o ninguno
+            return _err(f"Gasto {n}: {error}")
+        ready.append(fields)
+    dup = 0
+    for fields in ready:
+        tx = finance_repo.add_transaction(user_id=g.user.id, **fields)
+        dup += bank.similar_from_bank(g.user.id, tx.amount, tx.date.date())
+    return jsonify({"saved": len(ready), "maybe_duplicate": dup}), 201
+
+
+@api_bp.post("/finanzas/boleta")
+@api_login_required
+def finanzas_boleta():
+    """Lee la foto de una boleta y devuelve los gastos para revisar. No guarda nada."""
+    try:
+        return jsonify({"items": receipts.read(g.user.id, g.user.phone, str(_body().get("data") or ""))})
+    except receipts.ReceiptError as e:
+        return _err(str(e))
 
 
 @api_bp.patch("/finanzas/movimientos/<int:tx_id>")
@@ -498,6 +539,19 @@ def finanzas_editar(tx_id):
     for k, limit in (("occasion", 200), ("description", 500), ("merchant", 200)):
         if k in b:
             fields[k] = (b.get(k) or "").strip()[:limit]
+    if "amount" in b:
+        amount = _num(b.get("amount"))
+        if amount is None or amount <= 0:
+            return _err("El monto tiene que ser mayor a cero.")
+        current = finance_repo.get_transaction(g.user.id, tx_id)
+        if current is None:
+            return _err("Movimiento no encontrado.", 404)
+        fields["amount"] = -abs(amount) if current["amount"] < 0 else abs(amount)
+    if b.get("date"):
+        try:
+            fields["date"] = dt.datetime.combine(_date_field(b["date"]), dt.time(12))
+        except ValueError:
+            return _err("Fecha inválida: usa una fecha de hoy o anterior.")
     tx = finance_repo.update_transaction(g.user.id, tx_id, **fields)
     if not tx:
         return _err("Movimiento no encontrado.", 404)
@@ -519,7 +573,7 @@ def finanzas_borrar(tx_id):
 @api_login_required
 def bancos():
     if not bank.enabled_for(g.user.phone):
-        return jsonify({"enabled": False, "items": []})
+        return jsonify({"enabled": False, "items": []})      # el panel muestra "muy pronto"
     return jsonify({"enabled": True, "items": bank.connections(g.user.id), "max": bank.MAX_LINKS_PER_USER,
                     "test": bank.test_mode()})
 
@@ -690,7 +744,8 @@ def avisos_put():
         if isinstance(news, bool) or not isinstance(news, int):
             return _err("news_max_per_day tiene que ser un número entero de 0 a 10.")
     flags = {}
-    for k in ("macro_alerts", "market_news_alerts", "workday_enabled", "workday_weekends"):
+    for k in ("macro_alerts", "market_news_alerts", "workday_enabled", "workday_weekends",
+              "spend_weekly_enabled", "spend_monthly_enabled"):
         if k in b:
             if not isinstance(b[k], bool):
                 return _err(f"{k} tiene que ser true o false.")

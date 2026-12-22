@@ -206,7 +206,7 @@ def connections(user_id: int) -> list:
 
 def start_date(choice: str, today: Optional[dt.date] = None) -> dt.date:
     """Desde cuándo traer: "mes" (default), "3meses" o "anio"."""
-    today = today or dt.date.today()
+    today = today or finance_repo.today_local()
     if choice == "anio":
         return today.replace(month=1, day=1)
     if choice == "3meses":

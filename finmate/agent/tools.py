@@ -83,6 +83,7 @@ from finmate.agent.setup_tools import (
 )
 from finmate.alerts.pending import pop_pending
 from finmate.db.cache import cached
+from finmate.services.spending import tool_get_spending_week
 from finmate.whatsapp.webhook import _get_market_data
 
 logger = logging.getLogger(__name__)
@@ -453,7 +454,9 @@ TOOLS = [
             "properties": {
                 "watchlist_threshold_pct": {"type": "number", "minimum": 0.5, "maximum": 50},
                 "news_max_per_day": {"type": "integer", "minimum": 0, "maximum": 10},
-                "weekly_summary_enabled": {"type": "boolean"},
+                "weekly_summary_enabled": {"type": "boolean", "description": "Resumen semanal del mercado (domingo)"},
+                "spend_weekly_enabled": {"type": "boolean", "description": "Resumen de sus gastos de los últimos 7 días, los lunes a las 8:00"},
+                "spend_monthly_enabled": {"type": "boolean", "description": "Resumen de sus gastos del mes, el último día del mes a las 20:00"},
                 "earnings_alerts": {"type": "string", "enum": ["off", "mine", "all"], "description": "Resultados trimestrales de empresas: off=ninguno, mine=solo de sus activos (portafolio y watchlist), all=todas"},
                 "macro_alerts": {"type": "boolean", "description": "Datos macro apenas se publican (inflación, empleo, tasas)"},
                 "market_news_alerts": {"type": "boolean", "description": "Noticias generales importantes del mercado, aunque no sean de sus activos"},
@@ -463,6 +466,12 @@ TOOLS = [
                 "workday_enabled": {"type": "boolean", "description": "false = sin jornada: los avisos llegan a cualquier hora y no hay resúmenes de inicio/cierre"},
             },
         },
+    },
+    {
+        "name": "get_spending_week",
+        "description": "Resumen de los gastos del usuario en los últimos 7 días (total, comparación, categorías y los más "
+                       "grandes). Usar cuando pregunte cuánto gastó esta semana. Para un mes, usar get_monthly_summary.",
+        "input_schema": {"type": "object", "properties": {}, "required": []},
     },
     {
         "name": "get_bank_connections",
@@ -624,6 +633,7 @@ def _news_profile():
 # Tools que operan sobre datos del usuario (necesitan user_id).
 _USER_SCOPED_TOOLS = {
     "get_bank_connections": tool_get_bank_connections,
+    "get_spending_week": tool_get_spending_week,
     "get_calendar": tool_get_calendar,
     "get_portfolio": lambda user_id, _input: tool_get_portfolio(user_id),
     "add_to_portfolio": tool_add_to_portfolio,
