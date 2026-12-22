@@ -10,12 +10,14 @@ import re
 
 _PATTERNS = [
     # parámetros de URL o formularios: token=..., api_token=..., apikey=..., access_token=..., key=...
-    (re.compile(r"(?i)\b((?:api_?)?token|apikey|api_key|access_token|client_secret|secret|password|key)=([^&\s\"'<>]+)"),
+    (re.compile(r"(?i)\b((?:api_?|link_?|exchange_?|widget_?)?token|apikey|api_key|access_token|client_secret|secret|password|key)=([^&\s\"'<>]+)"),
      r"\1=***"),
     # encabezados Authorization: Bearer xxx
     (re.compile(r"(?i)(bearer\s+)[a-z0-9._\-]{12,}"), r"\1***"),
     # claves de Anthropic / OpenAI con formato conocido
     (re.compile(r"\bsk-(?:ant-)?[A-Za-z0-9_\-]{16,}"), "sk-***"),
+    # tokens de conexiones bancarias (Fintoc)
+    (re.compile(r"\blink_[A-Za-z0-9]+_token_[A-Za-z0-9_\-]+"), "link_***"),
     # tokens largos de Meta (EAA...)
     (re.compile(r"\bEAA[A-Za-z0-9]{30,}"), "EAA***"),
 ]
