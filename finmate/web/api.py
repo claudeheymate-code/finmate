@@ -518,16 +518,17 @@ def finanzas_borrar(tx_id):
 @api_bp.get("/bancos")
 @api_login_required
 def bancos():
-    if not bank.enabled():
+    if not bank.enabled_for(g.user.phone):
         return jsonify({"enabled": False, "items": []})
-    return jsonify({"enabled": True, "items": bank.connections(g.user.id), "max": bank.MAX_LINKS_PER_USER})
+    return jsonify({"enabled": True, "items": bank.connections(g.user.id), "max": bank.MAX_LINKS_PER_USER,
+                    "test": bank.test_mode()})
 
 
 @api_bp.post("/bancos/conectar")
 @api_login_required
 def bancos_conectar():
     """Primer paso: abre el intento. La clave del banco se escribe en la ventana de Fintoc."""
-    if not bank.enabled():
+    if not bank.enabled_for(g.user.phone):
         return _err("La conexión con bancos no está disponible.", 404)
     if _body().get("consent") is not True:
         return _err("Falta tu autorización para leer los movimientos.")
@@ -541,7 +542,7 @@ def bancos_conectar():
 @api_bp.post("/bancos")
 @api_login_required
 def bancos_guardar():
-    if not bank.enabled():
+    if not bank.enabled_for(g.user.phone):
         return _err("La conexión con bancos no está disponible.", 404)
     b = _body()
     token = str(b.get("exchange_token") or "")
