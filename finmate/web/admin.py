@@ -238,6 +238,7 @@ def _prices() -> dict:
     out["claude"].update(p.get("claude") or {})
     if "whatsapp_template_usd" in p:
         out["whatsapp_template_usd"] = p["whatsapp_template_usd"]
+    out["neon_plan"] = p.get("neon_plan")
     return out
 
 
@@ -250,6 +251,7 @@ def _claude_cost(d: dict, pr) -> float:
 
 
 def _usage_with_costs(month: str = None) -> dict:
+    from finmate.services import db_meter
     from finmate.services.usage import get_usage
 
     u = get_usage(month)
@@ -279,7 +281,7 @@ def _usage_with_costs(month: str = None) -> dict:
     return {"month": u["month"], "claude": models, "claude_cost_usd": round(total, 4), "claude_cost_complete": known,
             "whatsapp": {"text": wa.get("text", 0), "template": wa.get("template", 0), "failed": wa.get("failed", 0),
                          "cost_usd": wa_cost, "template_price_usd": prices["whatsapp_template_usd"]},
-            "x": xu}
+            "x": xu, "neon": db_meter.month_usage(prices["neon_plan"], u["month"])}
 
 
 @admin_bp.get("/api/resumen")
@@ -381,6 +383,12 @@ def api_prices():
         if pin < 0 or pout < 0:
             return _err("Los precios no pueden ser negativos.")
         p.setdefault("claude", {})[model] = {"in": pin, "out": pout}
+    if "neon_plan" in b:
+        from finmate.services.db_meter import PLANS
+
+        if b["neon_plan"] not in PLANS:
+            return _err("Plan de Neon: launch o scale.")
+        p["neon_plan"] = b["neon_plan"]
     if "whatsapp_template_usd" in b:
         v = b["whatsapp_template_usd"]
         try:
