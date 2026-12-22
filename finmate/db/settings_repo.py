@@ -148,6 +148,9 @@ def set_notification_settings(
         if workday_weekends is not None:
             row.workday_weekends = bool(workday_weekends)
         session.commit()
+        from finmate.services import workday
+
+        workday.forget_edges()          # el job de la jornada vuelve a leer los horarios
     finally:
         session.close()
     return get_notification_settings(user_id)

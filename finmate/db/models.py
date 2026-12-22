@@ -326,6 +326,38 @@ class WebSession(Base):
     expires_at = Column(DateTime, nullable=False)
 
 
+class BankLink(Base):
+    """Banco conectado por un usuario a través de Fintoc (ver finmate/services/bank.py)."""
+
+    __tablename__ = "bank_links"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    link_id = Column(String(80), nullable=False, index=True)      # id de Fintoc (no da acceso a nada)
+    institution = Column(String(80), nullable=False)
+    token_enc = Column(Text, nullable=False)                      # link_token cifrado
+    accounts = Column(Text, nullable=True)                        # JSON con los id de las cuentas
+    status = Column(String(20), nullable=False, default="active") # active | login_required
+    since = Column(Date, nullable=False)                          # desde cuándo traer movimientos
+    last_sync_at = Column(DateTime, nullable=True)
+    consent_at = Column(DateTime, nullable=False)
+    consent_version = Column(String(20), nullable=False)
+    created_at = Column(DateTime, nullable=False)
+
+
+class BankMovement(Base):
+    """Movimientos del banco que ya se procesaron, para no repetirlos nunca."""
+
+    __tablename__ = "bank_movements"
+
+    user_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
+    movement_id = Column(String(80), primary_key=True)
+    bank_link_id = Column(Integer, nullable=True, index=True)
+    transaction_id = Column(Integer, nullable=True, index=True)
+    state = Column(String(12), nullable=False)                    # importado | unido | ignorado
+    created_at = Column(DateTime, nullable=False)
+
+
 class KVState(Base):
     """Estado JSON de los avisos (dedup y colas), ver finmate/db/state_store.py."""
 
