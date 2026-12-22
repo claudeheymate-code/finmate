@@ -106,6 +106,10 @@
 
   // ---------- Costos ----------
   let SUBS = [];
+  let NEON = null;
+  const subCost = (s) => s.cycle === "gratis" ? "Gratis"
+    : s.cycle === "por uso" && /^neon/i.test(s.name) && NEON && NEON.cost_usd != null ? money(NEON.cost_usd, "USD") + '<p class="cell-sub">este mes</p>'
+    : money(s.cost, s.currency);
   function renderCostos(d) {
     SUBS = d.subscriptions || [];
     const fx = d.monthly_fixed || {};
@@ -118,9 +122,13 @@
     const wa = u.whatsapp || {};
     $("#st-wa").textContent = num((wa.text || 0) + (wa.template || 0)) + " msj";
     $("#st-wa-sub").textContent = `${num(wa.template || 0)} con plantilla (se cobran)${wa.cost_usd != null ? " · " + money(wa.cost_usd, "USD") : ""}`;
+    const db = u.neon || {};
+    $("#st-db").textContent = money(db.cost_usd, "USD");
+    $("#st-db-sub").textContent = db.projected_usd != null ? `Al ritmo actual, ${money(db.projected_usd, "USD")} al mes` : "Variable · midiendo el ritmo del mes";
     const us = d.users || {};
     $("#st-users").textContent = num(us.approved);
     $("#st-users-sub").textContent = `${num(us.active_7d)} activos en 7 días · ${num(us.pending)} pendientes`;
+    NEON = db;
     renderSubs(d.monthly_fixed);
     renderUsage(u);
   }
@@ -131,7 +139,7 @@
     tb.innerHTML = SUBS.map((s) => `<tr class="clickable" data-id="${esc(s.id)}">
       <td><p class="cell-title">${esc(s.name)}${s.essential ? '<span class="ess">esencial</span>' : ""}</p><p class="cell-sub">${esc(s.detail)}</p></td>
       <td class="nowrap" data-label="Ciclo">${esc(s.cycle)}</td>
-      <td class="r" data-label="Costo">${s.cycle === "gratis" ? "Gratis" : money(s.cost, s.currency)}</td>
+      <td class="r" data-label="Costo">${subCost(s)}</td>
       <td class="nowrap" data-label="Renueva">${s.renews_on ? fmtDate(s.renews_on) : "—"}</td>
       <td class="hide-sm"><span class="cell-sub">${esc(s.notes)}</span></td>
       <td class="r">${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">Facturación ↗</a>` : ""}</td></tr>`).join("");
@@ -152,7 +160,7 @@
   }
 
   function renderUsage(u) {
-    if ($("#u-month")) $("#u-month").textContent = `Mes ${u.month || ""}: lo que el bot usó de Claude y de WhatsApp.`;
+    if ($("#u-month")) $("#u-month").textContent = `Mes ${u.month || ""}: lo que el bot usó de cada servicio.`;
     const tb = $("#u-claude");
     if (tb) {
       const rows = u.claude || [];
@@ -177,6 +185,14 @@
       <li><div class="grow"><p class="strong">Avisos con plantilla</p><p class="faint small">Los que inicia el bot fuera de la ventana de 24 h; Meta los cobra</p></div><span class="num">${num(wa.template)}${wa.cost_usd != null ? " · " + money(wa.cost_usd, "USD") : ""}</span></li>
       <li><div class="grow"><p class="strong">Fallidos</p><p class="faint small">Mensajes que Meta rechazó</p></div><span class="num ${wa.failed ? "down" : ""}">${num(wa.failed)}</span></li>`;
     const wp = $("#wa-price-in"); if (wp && wa.template_price_usd != null && document.activeElement !== wp) wp.value = wa.template_price_usd;
+    const db = u.neon || {};
+    const ud = $("#u-db");
+    if (ud) ud.innerHTML = `
+      <li><div class="grow"><p class="strong">Tiempo encendida</p><p class="faint small">Medido desde ${db.since ? fmtDate(db.since, true) : "hoy"} · se duerme sola tras 5 minutos sin uso</p></div><span class="num">${num(db.awake_hours || 0)} h</span></li>
+      <li><div class="grow"><p class="strong">Horas que cobra Neon (CU-hora)</p><p class="faint small">Tamaño mínimo: un cuarto de CU por cada hora encendida</p></div><span class="num">${num(db.cu_hours || 0)}</span></li>
+      <li><div class="grow"><p class="strong">Costo estimado del mes</p><p class="faint small">Incluye ${Number(db.storage_gb || 0).toFixed(2).replace(".", ",")} GB guardados</p></div><span class="num">${money(db.cost_usd || 0, "USD")}</span></li>
+      <li><div class="grow"><p class="strong">Mes completo al ritmo actual</p><p class="faint small">Se calcula después de un día de medición</p></div><span class="num">${db.projected_usd != null ? money(db.projected_usd, "USD") : "—"}</span></li>`;
+    const dp = $("#db-plan-in"); if (dp && db.plan && document.activeElement !== dp) dp.value = db.plan;
     const x = u.x || {};
     const ux = $("#u-x");
     if (ux) ux.innerHTML = `
@@ -211,6 +227,10 @@
       e.preventDefault();
       try { renderUsage(await api("PUT", "/precios", { whatsapp_template_usd: $("#wa-price-in").value })); $("#wa-msg").innerHTML = okMsg("Guardado."); }
       catch (err) { $("#wa-msg").innerHTML = box("error-box", err.message); }
+    });
+    $("#db-plan-in").addEventListener("change", async (e) => {
+      try { await api("PUT", "/precios", { neon_plan: e.target.value }); e.target.blur(); await refreshStats(); $("#db-msg").innerHTML = okMsg("Guardado."); }
+      catch (err) { $("#db-msg").innerHTML = box("error-box", err.message); }
     });
     $("#x-price").addEventListener("submit", async (e) => {
       e.preventDefault();

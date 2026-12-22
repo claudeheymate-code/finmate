@@ -877,7 +877,7 @@ cuando el usuario escribe, `webhook` llama `daily_brief.deliver_pending_brief` �
   `lxml_html_clean` 0.4.8. Tablas nuevas: las crea `init_db()` solo.
 - Tests: `tests/test_seguridad_dic2026.py`. 308/308.
 
-## 22 dic 2026 — Conectar el banco (Fintoc) y ahorro de base de datos (no subido aún)
+## 22 dic 2026 — Conectar el banco (Fintoc) y ahorro de base de datos (en producción)
 
 - **Bancos:** el usuario conecta su cuenta en Mis gastos → "Tus bancos" y sus movimientos llegan solos. Detalle,
   variables, límites y pasos en `docs/09_BANCOS_FINTOC.md`. Código: `data_sources/fintoc.py` (cliente),
@@ -891,3 +891,12 @@ cuando el usuario escribe, `webhook` llama `daily_brief.deliver_pending_brief` �
   corren juntos cada 30-60 min; `workday.tick_needed` y `PriceStream._worth_evaluating` miran memoria antes de
   consultar. **Un job nuevo y frecuente tiene que pasar por `_off_hours_skip`.**
 - La demo pública no se regeneró. 339/339 tests (`tests/test_bancos.py`, `tests/test_ahorro_base.py`).
+
+## 22 dic 2026 (tarde) — Neon de pago y su costo en Admin → Costos
+
+- La base volvió: Neon pasó del plan gratis a uno de pago por uso. El proyecto que usa el bot está en la cuenta de
+  correo del bot, no en la personal. **Tras una caída de la base hay que reiniciar Railway** (`init_db()` corre al arrancar).
+- `services/db_meter.py`: el bot estima el costo por el tiempo que la base estuvo despierta (0,25 CU, 5 min de cola),
+  lo guarda en kv `usage:neon:<AAAA-MM>` sin despertarla y lo muestra en Costos con el mes proyectado. El plan
+  (Launch 0,106 / Scale 0,222 por CU-hora) se elige ahí mismo (`admin:prices.neon_plan`, por defecto Scale).
+- Fintoc: código en producción, falta la cuenta y las claves (`docs/09_BANCOS_FINTOC.md`). 344/344 tests.

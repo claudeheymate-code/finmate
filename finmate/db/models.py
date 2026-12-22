@@ -553,6 +553,9 @@ def _ensure_engine() -> None:
                 pool_recycle=300, connect_args={"connect_timeout": 10},
                 hide_parameters=True,       # los errores de la base no copian datos personales al log
             )
+        from finmate.services import db_meter
+
+        db_meter.attach(_engine)            # mide cuánto está despierta la base (Admin → Costos)
         _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
 
 
