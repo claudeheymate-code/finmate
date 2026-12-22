@@ -46,6 +46,8 @@ def _defaults() -> dict:
         "workday_start": DEFAULT_WORKDAY[0],
         "workday_end": DEFAULT_WORKDAY[1],
         "workday_weekends": False,
+        "spend_weekly_enabled": True,
+        "spend_monthly_enabled": True,
     }
 
 
@@ -76,6 +78,9 @@ def get_notification_settings(user_id: int) -> dict:
                 out["workday_end"] = row.workday_end
             if getattr(row, "workday_weekends", None) is not None:
                 out["workday_weekends"] = bool(row.workday_weekends)
+            for k in ("spend_weekly_enabled", "spend_monthly_enabled"):
+                if getattr(row, k, None) is not None:
+                    out[k] = bool(getattr(row, k))
         return out
     finally:
         session.close()
@@ -93,6 +98,8 @@ def set_notification_settings(
     workday_start: Optional[str] = None,
     workday_end: Optional[str] = None,
     workday_weekends: Optional[bool] = None,
+    spend_weekly_enabled: Optional[bool] = None,
+    spend_monthly_enabled: Optional[bool] = None,
 ) -> dict:
     """Actualiza solo lo que se pasa. Valida el umbral (0,5% a 50%) y las horas de la jornada."""
     from finmate.db.models import NotificationSettings, get_session
@@ -147,6 +154,10 @@ def set_notification_settings(
             row.workday_end = workday_end
         if workday_weekends is not None:
             row.workday_weekends = bool(workday_weekends)
+        if spend_weekly_enabled is not None:
+            row.spend_weekly_enabled = bool(spend_weekly_enabled)
+        if spend_monthly_enabled is not None:
+            row.spend_monthly_enabled = bool(spend_monthly_enabled)
         session.commit()
         from finmate.services import workday
 

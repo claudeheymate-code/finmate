@@ -46,6 +46,20 @@ def ensure_default_categories() -> None:
         session.close()
 
 
+def now_local() -> dt.datetime:
+    """Ahora en hora de Chile. El servidor corre en UTC: con su reloj, un gasto anotado
+    después de las 21:00 quedaba con la fecha del día siguiente."""
+    from zoneinfo import ZoneInfo
+
+    from config.settings import TIMEZONE
+
+    return dt.datetime.now(ZoneInfo(TIMEZONE)).replace(tzinfo=None)
+
+
+def today_local() -> dt.date:
+    return now_local().date()
+
+
 def add_transaction(
     user_id: int,
     amount: float,
@@ -70,7 +84,7 @@ def add_transaction(
             amount=amount,
             category=category,
             description=description,
-            date=date or dt.datetime.utcnow(),
+            date=date or now_local(),
             raw_text=raw_text,
             occasion=occasion or None,
             merchant=merchant or None,
@@ -370,12 +384,23 @@ def year_to_date_breakdown(user_id: int, year: int, month: int) -> dict:
     return {"year": year, "month": month, **range_breakdown(user_id, dt.datetime(year, 1, 1), end)}
 
 
+def get_transaction(user_id: int, tx_id: int) -> Optional[dict]:
+    from finmate.db.models import Transaction, get_session
+
+    session = get_session()
+    try:
+        t = session.query(Transaction).filter_by(id=tx_id, user_id=user_id).one_or_none()
+        return tx_to_dict(t) if t else None
+    finally:
+        session.close()
+
+
 def update_transaction(user_id: int, tx_id: int, **fields) -> Optional[dict]:
-    """Edita categoría, ocasión, descripción o comercio de un movimiento propio.
+    """Edita categoría, ocasión, descripción, comercio, monto o fecha de un movimiento propio.
     Devuelve el movimiento actualizado o None si no existe o es de otro usuario."""
     from finmate.db.models import Transaction, get_session
 
-    allowed = {"category", "occasion", "description", "merchant"}
+    allowed = {"category", "occasion", "description", "merchant", "amount", "date"}
     session = get_session()
     try:
         t = session.query(Transaction).filter_by(id=tx_id, user_id=user_id).one_or_none()
