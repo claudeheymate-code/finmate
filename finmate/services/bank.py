@@ -18,6 +18,7 @@ import json
 import logging
 import re
 import threading
+import time
 import unicodedata
 from typing import Optional
 
@@ -32,6 +33,7 @@ MAX_LINKS_PER_USER = 3
 RESYNC_DAYS = 10                 # se relee un poco hacia atrás: los bancos agregan movimientos tarde
 MANUAL_SYNC_SECONDS = 300
 MATCH_DAYS = 3
+WAITS = (0, 8, 15, 30, 60, 120)    # segundos entre lecturas mientras Fintoc termina de leer el banco
 SYNC_IN_BACKGROUND = True        # los tests lo apagan
 _locks: dict = {}
 _locks_guard = threading.Lock()
@@ -186,7 +188,8 @@ def learn_category(user_id: int, tx_id: int, category: str) -> int:
 
 def _to_dict(b, imported: int) -> dict:
     return {"id": b.id, "bank": b.institution, "status": b.status, "accounts": len(json.loads(b.accounts or "[]")),
-            "last_sync": b.last_sync_at.isoformat() + "Z" if b.last_sync_at else None, "imported": imported}
+            "last_sync": b.last_sync_at.isoformat() + "Z" if b.last_sync_at else None, "imported": imported,
+            "test": bool(b.is_test)}
 
 
 def connections(user_id: int) -> list:
@@ -234,6 +237,7 @@ def connect(user_id: int, exchange_token: str, since: dt.date) -> dict:
         b.institution = str(inst.get("name") or "Banco")[:80]
         b.token_enc = _encrypt(token)
         b.status = "active"
+        b.is_test = test_mode()
         b.accounts = json.dumps([a.get("id") for a in link.get("accounts") or [] if a.get("id")])
         b.consent_at, b.consent_version = dt.datetime.utcnow(), CONSENT_VERSION
         s.commit()
@@ -246,7 +250,7 @@ def connect(user_id: int, exchange_token: str, since: dt.date) -> dict:
         raise
     finally:
         s.close()
-    sync_soon(out["id"])
+    sync_soon(out["id"], WAITS)
     return out
 
 
@@ -261,6 +265,7 @@ def disconnect(user_id: int, bank_id: int, delete_data: bool = False) -> Optiona
             b = s.query(BankLink).filter_by(id=bank_id, user_id=user_id).one_or_none()
             if b is None:
                 return None
+            delete_data = delete_data or bool(b.is_test)      # los movimientos ficticios nunca se quedan
             token = _decrypt(b.token_enc)
             stopped = True
             if token:
@@ -376,8 +381,8 @@ def sync(bank_id: int) -> int:
             if token is None:
                 raise fintoc.FintocError(401, "token ilegible")
             link = fintoc.get_link(token)
-            if link.get("status") == "login_required":
-                raise fintoc.FintocError(401, "login_required")
+            if link.get("status") in ("login_required", "inactive"):
+                raise fintoc.FintocError(401, link["status"])
             since = b.since
             if b.last_sync_at:
                 since = max(since, (b.last_sync_at - dt.timedelta(days=RESYNC_DAYS)).date())
@@ -393,7 +398,12 @@ def sync(bank_id: int) -> int:
         n = _import(s, b.user_id, b.id, movs, _rut(link.get("holder_id")),
                     finance_repo.get_categories(b.user_id), _learned(b.user_id))
         b.accounts = json.dumps([a["id"] for a in accounts])
-        b.status, b.last_sync_at = "active", dt.datetime.utcnow()
+        b.status, b.is_test = "active", test_mode()
+        # Recién conectado, Fintoc todavía está leyendo el banco (refreshed_at vacío). Hasta que
+        # termine no se marca al día: si no, la próxima lectura miraría solo los últimos días
+        # y se perdería el historial.
+        if b.last_sync_at or all(a.get("refreshed_at", True) for a in accounts):
+            b.last_sync_at = dt.datetime.utcnow()
         s.commit()
         logger.info(f"Banco: conexión {bank_id} al día, {n} movimiento(s) nuevos.")
         return n
@@ -406,11 +416,50 @@ def sync(bank_id: int) -> int:
         lock.release()
 
 
-def sync_soon(bank_id: int) -> None:
-    if SYNC_IN_BACKGROUND:
-        threading.Thread(target=sync, args=(bank_id,), daemon=True).start()
-    else:
+def _ready(bank_id: int) -> bool:
+    from finmate.db.models import BankLink, get_session
+
+    s = get_session()
+    try:
+        b = s.get(BankLink, bank_id)
+        return b is None or b.status != "active" or b.last_sync_at is not None
+    finally:
+        s.close()
+
+
+def _sync_waiting(bank_id: int, waits: tuple) -> None:
+    """Primera lectura: insiste hasta que Fintoc termine de leer el banco."""
+    for w in waits:
+        time.sleep(w)
         sync(bank_id)
+        if _ready(bank_id):
+            return
+
+
+def _refresh_and_sync(bank_id: int, token: Optional[str]) -> None:
+    """Botón "Actualizar": pide ir al banco ahora y lee lo que llegue."""
+    asked = False
+    try:
+        if token:
+            fintoc.refresh(token)
+            asked = True
+    except fintoc.FintocError as e:
+        logger.info(f"Banco: sin actualización inmediata, leo lo último que tiene Fintoc ({e})")
+    sync(bank_id)
+    for w in (12, 25) if asked and SYNC_IN_BACKGROUND else ():
+        time.sleep(w)
+        sync(bank_id)
+
+
+def _run(fn, *args) -> None:
+    if SYNC_IN_BACKGROUND:
+        threading.Thread(target=fn, args=args, daemon=True).start()
+    else:
+        fn(*args)
+
+
+def sync_soon(bank_id: int, waits: tuple = (0,)) -> None:
+    _run(_sync_waiting, bank_id, waits)
 
 
 def request_sync(user_id: int, bank_id: int) -> str:
@@ -424,16 +473,42 @@ def request_sync(user_id: int, bank_id: int) -> str:
             return "no_existe"
         if b.last_sync_at and (dt.datetime.utcnow() - b.last_sync_at).total_seconds() < MANUAL_SYNC_SECONDS:
             return "espera"
+        token = _decrypt(b.token_enc)
     finally:
         s.close()
-    sync_soon(bank_id)
+    _run(_refresh_and_sync, bank_id, token)
     return "ok"
+
+
+def purge_test() -> int:
+    """Al pasar a las claves reales: borra los bancos ficticios y los gastos que trajeron."""
+    if not enabled() or test_mode():
+        return 0
+    from finmate.db.models import BankLink, BankMovement, Transaction, get_session
+
+    s = get_session()
+    try:
+        ids = [r[0] for r in s.query(BankLink.id).filter(BankLink.is_test.is_(True))]
+        if not ids:
+            return 0
+        movs = s.query(BankMovement).filter(BankMovement.bank_link_id.in_(ids))
+        txs = [m.transaction_id for m in movs if m.transaction_id and m.state == "importado"]
+        for i in range(0, len(txs), 500):
+            s.query(Transaction).filter(Transaction.id.in_(txs[i:i + 500])).delete(synchronize_session=False)
+        movs.delete(synchronize_session=False)
+        s.query(BankLink).filter(BankLink.id.in_(ids)).delete(synchronize_session=False)
+        s.commit()
+        logger.info(f"Banco: {len(ids)} conexión(es) de prueba borradas con sus {len(txs)} movimientos.")
+        return len(ids)
+    finally:
+        s.close()
 
 
 def sync_all() -> int:
     """Job: respaldo por si no llegó el aviso de Fintoc."""
     if not enabled():
         return 0
+    purge_test()
     from finmate.db.models import BankLink, User, get_session
 
     s = get_session()
