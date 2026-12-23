@@ -924,3 +924,12 @@ cuando el usuario escribe, `webhook` llama `daily_brief.deliver_pending_brief` �
   (`fintoc.refresh`). La tarjeta muestra los datos ficticios y marca el banco como "(prueba)".
 - Columna nueva `bank_links.is_test`: al pasar a claves reales, `bank.purge_test()` borra bancos y gastos ficticios.
 - 363/363 tests.
+
+## 23 dic 2026 (tarde) — Admin → Sistema: esquema interactivo
+
+- Pestaña nueva `/admin/sistema`: mapa de las piezas (apps, Meta, Google, Railway, Claude, Neon, Upstash, Fintoc, fuentes,
+  GitHub) y las variables de Railway. La explicación aparece al pasar el mouse (en celular, al tocar). Cuatro recorridos
+  animados: preguntar, aviso, compra con débito y boleta.
+- Todo el contenido vive en `finmate/admin/system.py`. **Al agregar una variable, una fuente o una pieza, sumarla ahí.**
+  El estado sale en vivo del servidor (cargada o no); el valor de una variable nunca se envía (`tests/test_sistema.py`).
+- Pantalla: `_pane_sistema.html`, `pageSistema()` en `admin.js`, estilos al final de `admin.css`. 367/367 tests.
