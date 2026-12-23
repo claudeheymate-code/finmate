@@ -28,6 +28,7 @@
       <a href="{{ url_for('admin.inbox') }}" aria-label="Inbox" title="Inbox" {% if page == 'inbox' %}aria-current="page"{% endif %}>{{ icon('inbox') }}<span class="tab-label">Inbox</span><span class="badge" id="inbox-badge" hidden></span></a>
       <a href="{{ url_for('admin.anuncios') }}" aria-label="Anuncios" title="Anuncios" {% if page == 'anuncios' %}aria-current="page"{% endif %}>{{ icon('megaphone') }}<span class="tab-label">Anuncios</span></a>
       <a href="{{ url_for('admin.fuentes') }}" aria-label="Fuentes" title="Fuentes" {% if page == 'fuentes' %}aria-current="page"{% endif %}>{{ icon('layers') }}<span class="tab-label">Fuentes</span></a>
+      <a href="{{ url_for('admin.sistema') }}" aria-label="Sistema" title="Sistema" {% if page == 'sistema' %}aria-current="page"{% endif %}>{{ icon('map') }}<span class="tab-label">Sistema</span></a>
     </nav>
     <main id="main" class="admin-main">
       <div class="pager" id="pager"><div class="track" id="track">{% for p in panes %}<section class="pane{% if p == page %} active{% endif %}" data-pane="{{ p }}" data-title="{{ pane_titles[p] }}"{% if p != page %} aria-hidden="true"{% endif %}>{% include "admin/_pane_" ~ p ~ ".html" %}</section>{% endfor %}</div></div>
