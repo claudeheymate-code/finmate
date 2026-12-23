@@ -916,3 +916,11 @@ cuando el usuario escribe, `webhook` llama `daily_brief.deliver_pending_brief` �
   Fintoc dice "muy pronto"; se activa solo al cargar las claves reales).
 - **Fechas:** usar `finance_repo.today_local()`/`now_local()`, no `date.today()`: el servidor corre en UTC y después de
   las 21:00 los gastos quedaban con la fecha del día siguiente. 360/360 tests.
+
+## 23 dic 2026 — Fintoc en modo prueba, listo para usar
+
+- Claves de prueba cargadas en Railway. Arreglado: la primera lectura se hacía antes de que Fintoc terminara de leer el
+  banco y se perdía el historial (`bank._sync_waiting`, `WAITS`). "Actualizar" ahora pide ir al banco
+  (`fintoc.refresh`). La tarjeta muestra los datos ficticios y marca el banco como "(prueba)".
+- Columna nueva `bank_links.is_test`: al pasar a claves reales, `bank.purge_test()` borra bancos y gastos ficticios.
+- 363/363 tests.

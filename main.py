@@ -463,6 +463,9 @@ def start_scheduler():
     # Bancos conectados (Fintoc): respaldo de los avisos que llegan a /fintoc/webhook
     scheduler.add_job(run_bank_sync, CronTrigger(hour="9,14,20", minute=0),
                       id="bank_sync", name="Movimientos bancarios", replace_existing=True)
+    # Al arrancar: si un reinicio cortó una primera lectura, la retoma
+    scheduler.add_job(run_bank_sync, "date", run_date=datetime.now() + _timedelta(minutes=2),
+                      id="bank_sync_boot", name="Movimientos bancarios (al arrancar)", replace_existing=True)
 
     # Seguridad: chequeo diario (4:17) y revisión mensual el día 1 a las 10:07, hora de Chile
     scheduler.add_job(run_security_daily, CronTrigger(hour=4, minute=17),
