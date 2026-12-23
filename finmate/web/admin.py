@@ -9,6 +9,7 @@ Pestañas:
 - Usuarios: quién usa Finmate (inicio, último mensaje, mensajes enviados) y su acceso.
 - Inbox: solicitudes de acceso de números nuevos (aprobar / rechazar) y feedback.
 - Fuentes: de dónde se informa Finmate, con estado, prueba en vivo y notas.
+- Sistema: esquema interactivo de las piezas, los recorridos y las variables.
 """
 import datetime as dt
 import functools
@@ -35,6 +36,7 @@ _PAGES = {
     "inbox": "Inbox",
     "anuncios": "Anuncios",
     "fuentes": "Fuentes",
+    "sistema": "Sistema",
 }
 
 
@@ -219,6 +221,20 @@ def fuentes():
 @admin_page
 def anuncios():
     return _render("anuncios")
+
+
+@admin_bp.get("/sistema")
+@admin_page
+def sistema():
+    return _render("sistema")
+
+
+@admin_bp.get("/api/sistema")
+@admin_api
+def api_sistema():
+    from finmate.admin.system import describe
+
+    return jsonify(describe())
 
 
 # ── API: resumen y costos ───────────────────────────────────────────────
