@@ -46,7 +46,7 @@
     } catch (e) { if (shown === null && onError) onError(e); }
   }
   // Con la página ya lista, trae en segundo plano los datos de las otras pestañas
-  const PRELOAD = ["/badge", "/resumen", "/usuarios", "/inbox", "/seguridad", "/anuncios", "/fuentes"];
+  const PRELOAD = ["/badge", "/resumen", "/usuarios", "/inbox", "/seguridad", "/anuncios", "/fuentes", "/sistema"];
   function preloadOthers() {
     const later = window.requestIdleCallback || ((f) => setTimeout(f, 300));
     setTimeout(() => later(async () => {
@@ -663,6 +663,215 @@
     requestAnimationFrame(() => bar.classList.add("go"));
   }
 
+  // ---------- Sistema: mapa interactivo ----------
+  function pageSistema() {
+    const I = {
+      chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+      phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>',
+      shield: '<path d="M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+      send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
+      key: '<circle cx="8" cy="15" r="4.5"/><path d="M11.3 11.7 20 3M16 7l3 3"/>',
+      inbox: '<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6z"/>',
+      spark: '<path d="M12 3l2 6.5L20.5 12 14 14l-2 7-2-7-6.5-2L10 9.5z"/>',
+      plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
+      gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+      sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+      clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+      brain: '<path d="M12 5a3 3 0 0 0-5.8 1A3.5 3.5 0 0 0 4 12a3.5 3.5 0 0 0 2.5 5.5A3 3 0 0 0 12 19zM12 5a3 3 0 0 1 5.8 1A3.5 3.5 0 0 1 20 12a3.5 3.5 0 0 1-2.5 5.5A3 3 0 0 1 12 19z"/>',
+      db: '<ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v13c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-13M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/>',
+      bolt: '<path d="M13 2.5 5 13.5h6l-1 8 8-11h-6z"/>',
+      bank: '<path d="M3 9.5 12 4l9 5.5zM5 10v8M10 10v8M14 10v8M19 10v8M3 20.5h18"/>',
+      branch: '<circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 7.5v9M18 10.5c0 4-6 3-10.5 6.5"/>',
+    };
+    const STATE = { ok: "Funcionando", prueba: "En prueba: solo datos ficticios", falta: "Falta cargarla en Railway", opcional: "Opcional, sin cargar", sin_uso: "Sin uso", peligro: "Encendida: apágala en Railway" };
+    const map = $("#sys-map"), varsBox = $("#sys-vars"), player = $(".sys-player"), casesBox = $(".sys-cases"), stepBox = $(".sys-step");
+    const NS = "http://www.w3.org/2000/svg", calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let D = null, N = {}, svg = null, lines = [], cur = null, step = 0, playing = false, timer = 0, raf = 0, pinned = null, over = null;
+    const isTall = () => matchMedia("(max-width: 1080px)").matches;
+    const tip = document.createElement("div"); tip.className = "sys-tip"; tip.id = "sys-tip"; tip.setAttribute("role", "tooltip"); document.body.appendChild(tip);
+    const el = (id) => id === "railway" ? $(".sys-rail", map) : id === "fuentes" ? $(".sys-src", map) : map.querySelector('[data-node="' + id + '"]');
+    const isSrc = (id) => (N[id] || {}).zone === "fuentes";
+    const svgIcon = (n) => n && I[n] ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + I[n] + "</svg>" : "";
+    const node = (id, cls) => { const n = N[id]; return '<button type="button" class="sys-node s-' + n.state + " " + (cls || "") + '" data-node="' + id + '" aria-describedby="sys-tip">' + svgIcon(n.icon) + "<span>" + esc(n.name) + '</span><i class="dot"></i></button>'; };
+
+    function render(d) {
+      stop(); cur = null; player.hidden = true; hideTip();
+      D = d; N = {}; d.nodes.forEach((n) => { N[n.id] = n; });
+      map.classList.remove("focus");
+      map.innerHTML =
+        '<div class="sys-col z-apps"><p class="sys-label">Lo que usan las personas</p>' + node("wa") + node("app") + node("adm") + "</div>" +
+        '<div class="sys-col z-puente"><p class="sys-label">Por dónde pasa</p>' + node("meta") + '<span class="gap"></span>' + node("google") + "</div>" +
+        '<div class="sys-rail"><p class="sys-label">Railway: el servidor de Finmate</p>' + ["buzon", "asistente", "apiapp", "servicios", "apiadm", "reloj"].map((i) => node(i)).join("") + "</div>" +
+        '<div class="sys-right"><p class="sys-label">Servicios conectados</p><div class="sys-trio">' + ["claude", "neon", "upstash", "fintoc"].map((i) => node(i)).join("") + "</div></div>" + node("github", "sys-git") +
+        '<div class="sys-src"><p>Mercados y noticias</p><div class="sys-chips">' + d.nodes.filter((n) => n.zone === "fuentes").map((n) => '<button type="button" class="sys-chip s-' + n.state + '" data-node="' + n.id + '" aria-describedby="sys-tip"><i class="dot"></i>' + esc(n.name) + "</button>").join("") + "</div></div>";
+      svg = document.createElementNS(NS, "svg"); svg.setAttribute("class", "sys-lines"); svg.setAttribute("aria-hidden", "true"); map.appendChild(svg);
+      draw();
+      casesBox.innerHTML = d.cases.map((c) => '<button type="button" data-case="' + c.id + '" aria-pressed="false">▶ ' + esc(c.name) + "</button>").join("");
+      varsBox.innerHTML = d.groups.map(([g, name]) => '<div class="sys-group"><h3>' + esc(name) + '</h3><div class="sys-chips">' +
+        d.vars.filter((v) => v.group === g).map((v) => '<button type="button" class="sys-var s-' + v.state + '" data-var="' + v.name + '" aria-describedby="sys-tip"><i class="dot"></i>' + v.name + "</button>").join("") + "</div></div>").join("");
+      $("#sys-count").textContent = d.loaded + " cargadas de " + d.total + " que conoce Finmate. Aquí nunca se muestran sus valores.";
+      $$(".sys-legend li").forEach((li) => { if (!$(".dot", li)) li.insertAdjacentHTML("afterbegin", '<i class="dot"></i>'); });
+    }
+
+    // Línea suave entre dos piezas, según dónde quedó cada una en la pantalla
+    function curve(a, b) {
+      const m = map.getBoundingClientRect(), r = a.getBoundingClientRect(), s = b.getBoundingClientRect();
+      const ax = r.left - m.left + r.width / 2, ay = r.top - m.top + r.height / 2, bx = s.left - m.left + s.width / 2, by = s.top - m.top + s.height / 2;
+      const gapX = Math.max(s.left - r.right, r.left - s.right), gapY = Math.max(s.top - r.bottom, r.top - s.bottom);
+      const f = (n) => n.toFixed(1);
+      if (gapX >= gapY) {
+        const d = bx > ax ? 1 : -1, x1 = ax + d * r.width / 2, x2 = bx - d * s.width / 2, k = Math.max(Math.abs(x2 - x1) / 2, 14) * d;
+        return "M" + f(x1) + " " + f(ay) + " C" + f(x1 + k) + " " + f(ay) + " " + f(x2 - k) + " " + f(by) + " " + f(x2) + " " + f(by);
+      }
+      const d = by > ay ? 1 : -1, y1 = ay + d * r.height / 2, y2 = by - d * s.height / 2, k = Math.max(Math.abs(y2 - y1) / 2, 14) * d;
+      return "M" + f(ax) + " " + f(y1) + " C" + f(ax) + " " + f(y1 + k) + " " + f(bx) + " " + f(y2 - k) + " " + f(bx) + " " + f(y2);
+    }
+    // GitHub → Railway: por el pasillo libre, primero hacia el lado y después hacia arriba
+    function corner(a, b) {
+      const m = map.getBoundingClientRect(), r = a.getBoundingClientRect(), s = b.getBoundingClientRect();
+      const x = s.left - m.left + 8, y = r.top - m.top + r.height / 2;
+      return "M" + (r.right - m.left) + " " + y + " H" + (x - 18) + " Q" + x + " " + y + " " + x + " " + (y - 18) + " V" + (s.bottom - m.top + 12);
+    }
+    function mk(tag, cls) { const e = document.createElementNS(NS, tag); if (cls) e.setAttribute("class", cls); svg.appendChild(e); return e; }
+    function draw() {
+      if (!svg || !map.clientWidth) return;
+      svg.textContent = "";
+      // Mapa vertical (celular): lo que entra o sale del servidor se dibuja desde su borde,
+      // para que ninguna línea pase por detrás de otra pieza.
+      const tall = isTall(), server = (id) => (N[id] || {}).zone === "railway";
+      lines = D.edges.filter(([a]) => !(tall && a === "github")).map(([a, b]) => {
+        const cross = server(a) !== server(b), end = (id) => el(cross && server(id) && (tall || b === "fuentes") ? "railway" : id);
+        const p = mk("path"); p.setAttribute("d", a === "github" ? corner(el(a), el(b)) : curve(end(a), end(b))); return { a, b, p };
+      });
+    }
+
+    // Resaltar una pieza y lo que está conectado a ella
+    function light(id) {
+      const group = isSrc(id) ? "fuentes" : id;
+      map.classList.add("focus");
+      $$(".on", map).forEach((e) => e.classList.remove("on"));
+      const near = new Set([id, group]);
+      lines.forEach((l) => { const hit = l.a === group || l.b === group; l.p.setAttribute("class", hit ? "on" : ""); if (hit) { near.add(l.a); near.add(l.b); } });
+      if (near.has("railway")) $$(".sys-rail .sys-node", map).forEach((e) => near.add(e.dataset.node));
+      if (near.has("fuentes") && !isSrc(id)) D.nodes.forEach((n) => { if (n.zone === "fuentes") near.add(n.id); });
+      near.forEach((n) => { const e = el(n); if (e && n !== "railway") e.classList.add("on"); });
+    }
+    function unlight() {
+      $$(".on", map).forEach((e) => e.classList.remove("on"));
+      lines.forEach((l) => l.p.setAttribute("class", ""));
+      if (!cur) map.classList.remove("focus");
+    }
+
+    function showTip(btn) {
+      let h = "", rows = [];
+      if (btn.dataset.var) {
+        const v = D.vars.find((x) => x.name === btn.dataset.var), n = N[v.node];
+        h = "<h4>" + esc(v.name) + "</h4><p>" + esc(v.what) + "</p>";
+        rows = [["Estado", v.state === "ok" ? "Cargada" : STATE[v.state]], ["Es de", n && n.name], ["Costo", v.cost], [v.name === "FLASK_SECRET_KEY" ? "Cuidado" : "Sin ella", v.fail]];
+      } else {
+        const n = N[btn.dataset.node], vs = D.vars.filter((v) => v.node === n.id).map((v) => v.name);
+        h = "<h4>" + esc(n.name) + "</h4><p>" + esc(n.what) + "</p>";
+        rows = [["Estado", n.state === "ok" ? "" : n.state === "falta" ? "Le falta una clave en Railway" : STATE[n.state]], ["Costo", n.cost || (D.vars.find((v) => v.node === n.id && v.cost) || {}).cost], ["Si falla", n.fail], ["Variables", vs.join(", ")]];
+      }
+      rows = rows.filter((r) => r[1]);
+      tip.innerHTML = h + (rows.length ? "<dl>" + rows.map((r) => "<dt>" + r[0] + "</dt><dd>" + esc(r[1]) + "</dd>").join("") + "</dl>" : "");
+      over = btn; place();
+      tip.classList.add("show");
+    }
+    function place() {
+      const r = over.getBoundingClientRect(), w = tip.offsetWidth, t = tip.offsetHeight, bottom = innerHeight - (mq.matches ? 96 : 12);
+      let y = r.bottom + 10; if (y + t > bottom && r.top - t - 10 > 8) y = r.top - t - 10;
+      tip.style.left = Math.max(12, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 12)) + "px";
+      tip.style.top = Math.max(8, Math.min(y, Math.max(bottom - t, 8))) + "px";
+    }
+    function hideTip() { tip.classList.remove("show"); pinned = null; over = null; }
+
+    const pick = (t) => t.closest && t.closest("#sys-map [data-node], #sys-vars [data-var]");
+    function enter(b) { showTip(b); if (b.dataset.node && !playing) light(b.dataset.node); }
+    function leave() { hideTip(); if (D) unlight(); }
+    const root = $('[data-pane="sistema"]');
+    root.addEventListener("pointerover", (e) => { if (e.pointerType === "touch") return; const b = pick(e.target); if (b) enter(b); });
+    root.addEventListener("pointerout", (e) => { if (e.pointerType === "touch") return; const b = pick(e.target); if (b && !b.contains(e.relatedTarget)) leave(); });
+    root.addEventListener("focusin", (e) => { const b = pick(e.target); if (b && b.matches(":focus-visible")) enter(b); });
+    root.addEventListener("focusout", (e) => { if (pick(e.target)) leave(); });
+    document.addEventListener("click", (e) => {
+      const b = pick(e.target);
+      if (!b) { if (pinned) leave(); return; }
+      if (matchMedia("(hover: none)").matches && pinned === b) { leave(); return; }
+      enter(b); pinned = b;
+    });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") leave(); });
+    // La explicación sigue a su pieza al bajar la página, y se va cuando la pieza sale de la pantalla
+    window.addEventListener("scroll", () => {
+      if (!over) return;
+      const r = over.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) leave(); else place();
+    }, { passive: true });
+    document.addEventListener("finmate:pane", () => { leave(); if (!D) return; if (document.body.dataset.page !== "admin-sistema") closeCase(); else draw(); });
+
+    // ----- Recorridos -----
+    function stop() { clearTimeout(timer); cancelAnimationFrame(raf); }
+    function pause() { stop(); playing = false; setPlay(); }
+    function setPlay() { const b = $('[data-sys="play"]', player); b.textContent = playing ? "❚❚" : "▶"; b.setAttribute("aria-label", playing ? "Pausar" : "Reproducir"); }
+    function closeCase() {
+      pause(); cur = null; player.hidden = true;
+      if (player.classList.contains("float")) { player.classList.remove("float"); casesBox.after(player); }
+      $$(".now, .seen", map).forEach((e) => e.classList.remove("now", "seen"));
+      $$("button", casesBox).forEach((b) => b.setAttribute("aria-pressed", "false"));
+      map.classList.remove("focus"); draw();
+    }
+    function show(i, animate) {
+      stop(); step = i;
+      const [id, text] = cur.steps[i], to = el(id);
+      draw(); map.classList.add("focus");
+      $$(".now, .seen, .on", map).forEach((e) => e.classList.remove("now", "seen", "on"));
+      cur.steps.slice(0, i).forEach(([k]) => { const e = el(k); if (e) e.classList.add("seen"); });
+      stepBox.innerHTML = "<b>Paso " + (i + 1) + " de " + cur.steps.length + " · " + esc(N[id] ? N[id].name : "Mercados y noticias") + "</b><span>" + esc(text) + "</span>";
+      $('[data-sys="prev"]', player).disabled = i === 0;
+      // En el celular el mapa no cabe entero: la explicación queda fija arriba y la página sigue al recorrido
+      if (isTall()) {
+        const r = to.getBoundingClientRect();
+        if (r.top < 150 || r.bottom > innerHeight - 110) window.scrollTo({ top: r.top + scrollY - innerHeight / 2 + r.height / 2, behavior: calm ? "auto" : "smooth" });
+      }
+      const arrive = () => {
+        to.classList.add("now");
+        if (id === "fuentes") $$(".sys-chip", map).forEach((c) => c.classList.add("seen"));
+        if (playing) timer = setTimeout(() => { if (step < cur.steps.length - 1) show(step + 1, true); else { playing = false; setPlay(); } }, 2400);
+      };
+      if (i === 0) { arrive(); return; }
+      const path = mk("path", "trail"); path.setAttribute("d", curve(el(cur.steps[i - 1][0]), to));
+      if (!animate || calm) { arrive(); return; }
+      const dot = mk("circle"), len = path.getTotalLength(), t0 = performance.now(); dot.setAttribute("r", 8);
+      (function go(t) {
+        const f = Math.max(0, Math.min((t - t0) / 650, 1)), p = path.getPointAtLength(len * (1 - Math.pow(1 - f, 2)));
+        dot.setAttribute("cx", p.x); dot.setAttribute("cy", p.y);
+        if (f < 1) raf = requestAnimationFrame(go); else { dot.remove(); arrive(); }
+      })(t0);
+    }
+    casesBox.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-case]"); if (!b) return;
+      if (cur && cur.id === b.dataset.case) { closeCase(); return; }
+      cur = D.cases.find((c) => c.id === b.dataset.case);
+      $$("button", casesBox).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      player.hidden = false;
+      if (isTall()) { player.classList.add("float"); document.body.appendChild(player); }
+      playing = true; setPlay(); show(0, true);
+    });
+    player.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-sys]"); if (!b || !cur) return;
+      if (b.dataset.sys === "play") {
+        if (playing) { pause(); return; }
+        playing = true; setPlay(); show(step < cur.steps.length - 1 ? step + 1 : 0, true); return;
+      }
+      pause();
+      if (b.dataset.sys === "next") { if (step < cur.steps.length - 1) show(step + 1, true); else closeCase(); }
+      else if (step > 0) show(step - 1, false);
+    });
+
+    if (window.ResizeObserver) new ResizeObserver(() => { if (!D) return; if (cur) show(step, false); else draw(); }).observe(map);
+    live("/sistema", render, (e) => { map.innerHTML = box("error-box", e.message); varsBox.innerHTML = ""; });
+  }
+
   // ---------- celular: igual que la app de usuarios ----------
   // Barra de pestañas abajo con la "píldora" azul, se esconde al bajar,
   // deslizar con el dedo cambia de pestaña y no se puede hacer zoom.
@@ -870,7 +1079,7 @@
   else {
     const MODULES = {
       costos: () => { live("/resumen", renderCostos); pageCostos(); },
-      usuarios: pageUsuarios, inbox: pageInbox, anuncios: pageAnuncios, fuentes: pageFuentes,
+      usuarios: pageUsuarios, inbox: pageInbox, anuncios: pageAnuncios, fuentes: pageFuentes, sistema: pageSistema,
     };
     initCommon();
     const cur = page.replace(/^admin-/, "");
