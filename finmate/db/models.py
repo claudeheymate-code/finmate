@@ -345,6 +345,7 @@ class BankLink(Base):
     consent_at = Column(DateTime, nullable=False)
     consent_version = Column(String(20), nullable=False)
     created_at = Column(DateTime, nullable=False)
+    is_test = Column(Boolean, nullable=True)                      # banco ficticio (claves de prueba)
 
 
 class BankMovement(Base):
@@ -566,6 +567,7 @@ def _ensure_engine() -> None:
 # agrega con ALTER TABLE si faltan (todas son opcionales, sin riesgo de
 # perder datos). Cuando esto crezca, conviene pasar a Alembic.
 _ADDED_COLUMNS = {
+    "bank_links": {"is_test": "BOOLEAN"},
     "portfolio_holdings": {"asset_class": "VARCHAR(30)", "sector": "VARCHAR(60)"},
     "users": {"access_status": "VARCHAR(12)", "email": "VARCHAR(160)", "registered_at": "TIMESTAMP"},
     "feedback": {"status": "VARCHAR(12)", "admin_note": "TEXT"},

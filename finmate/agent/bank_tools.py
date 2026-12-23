@@ -21,4 +21,6 @@ def tool_get_bank_connections(user_id: int, _input: dict) -> str:
         return f"No tiene bancos conectados. Se conectan en el panel: {url} (nunca por chat). {limits}"
     out = [f"• {r['bank']}: " + ("al día" if r["status"] == "active" else "hay que volver a conectarlo en el panel")
            + f", {r['imported']} movimientos" for r in rows]
+    if any(r["test"] for r in rows):
+        limits += " OJO: está en modo de prueba, el banco y sus movimientos son ficticios; díselo."
     return "Bancos conectados:\n" + "\n".join(out) + f"\nSe administran en {url}. {limits}"

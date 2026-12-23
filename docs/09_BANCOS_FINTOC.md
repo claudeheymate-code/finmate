@@ -20,6 +20,14 @@ Reglas: cada movimiento entra una vez; se une con un gasto anotado a mano del mi
 entre cuentas propias se ignoran; la categoría sale de lo que el usuario corrigió antes y de palabras clave, sin
 usar Claude. Máximo 3 bancos por usuario. Al desconectar se apaga en Fintoc y se borra el permiso.
 
+Primera lectura: Fintoc tarda en leer el banco. Finmate insiste hasta que `refreshed_at` tenga fecha y recién ahí lo
+marca al día. El botón "Actualizar" pide a Fintoc ir al banco en ese momento (`refresh_intents`); si la cuenta de
+Fintoc no lo tiene habilitado, lee lo último disponible.
+
+Modo de prueba (`sk_test_…`): solo lo ven los números de `WHATSAPP_RECIPIENTS`. Datos ficticios: RUT 41614850-3, clave
+jonsnow. Los gastos ficticios entran a Mis gastos como los demás (también suman en los resúmenes) y se borran al
+desconectar o, solos, al arrancar con las claves reales.
+
 ## Activación
 
 1. Crear la cuenta en https://dashboard.fintoc.com y copiar las claves de prueba (`sk_test_…`, `pk_test_…`).

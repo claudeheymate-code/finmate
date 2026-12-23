@@ -296,3 +296,58 @@ def test_con_claves_de_prueba_solo_la_ve_el_administrador(app, fake, monkeypatch
     assert otro.post("/api/bancos/conectar", json={"consent": True}, headers=H).status_code == 404
     monkeypatch.setattr(settings, "FINTOC_SECRET_KEY", "sk_live_x")
     assert otro.get("/api/bancos").get_json()["enabled"]
+
+
+def test_primera_lectura_espera_a_fintoc_sin_perder_historial(client, fake, monkeypatch):
+    """Recién conectado, Fintoc aún no lee el banco: se insiste y no se recorta el historial."""
+    monkeypatch.setattr(bank, "WAITS", (0, 0, 0))
+    real, n = fake.__call__, {"links": 0}
+    old = TODAY - dt.timedelta(days=40)
+
+    def slow(method, url, **k):
+        r = real(method, url, **k)
+        path = httpx.URL(url).path
+        if "/movements" in path and n["links"] < 3:
+            return httpx.Response(200, json=[], request=r.request)
+        if path.startswith("/v1/links/link_"):
+            n["links"] += 1
+            body = r.json()
+            body["accounts"][0].update(refreshed_at=None if n["links"] < 3 else "2026-12-23T10:00:00Z")
+            return httpx.Response(200, json=body, request=r.request)
+        return r
+
+    monkeypatch.setattr(httpx, "request", slow)
+    fake.movs = [mov("viejo", -1000, "X", day=old)]
+    connect(client, "3meses")
+    b = client.get("/api/bancos").get_json()["items"][0]
+    assert n["links"] == 3 and b["last_sync"] and b["imported"] == 1
+    since = [c[2]["since"] for c in fake.calls if "/movements" in c[1]]
+    assert len(set(since)) == 1 and since[0] <= old.isoformat()
+
+
+def test_actualizar_va_al_banco_aunque_fintoc_no_lo_permita(client, fake, monkeypatch):
+    bid = connect(client)
+    monkeypatch.setattr(bank, "MANUAL_SYNC_SECONDS", 0)
+    fake.movs = [mov("a", -1000, "X")]
+    assert client.post(f"/api/bancos/{bid}/actualizar", headers=H).status_code == 200
+    assert any(c[0] == "POST" and c[1].endswith("/refresh_intents") for c in fake.calls) and len(txs(client)) == 1
+    fake.fail, fake.movs = {"POST": 403}, [mov("a", -1000, "X"), mov("b", -2000, "Y")]
+    assert client.post(f"/api/bancos/{bid}/actualizar", headers=H).status_code == 200
+    assert len(txs(client)) == 2
+
+
+def test_lo_ficticio_se_borra(client, fake, monkeypatch):
+    monkeypatch.setattr(bank, "test_mode", lambda: "_test_" in settings.FINTOC_SECRET_KEY)
+    monkeypatch.setattr(bank, "enabled_for", lambda phone: True)
+    client.post("/api/finanzas/movimientos", json={"tipo": "gasto", "amount": 777, "category": "Otros",
+                                                  "date": TODAY.isoformat()}, headers=H)
+    fake.movs = [mov("a", -1000, "X")]
+    bid = connect(client)
+    assert client.get("/api/bancos").get_json()["items"][0]["test"] is True and len(txs(client)) == 2
+    assert bank.purge_test() == 0                                     # sigue en prueba: no toca nada
+    client.delete(f"/api/bancos/{bid}", json={"delete_data": False}, headers=H)
+    assert [t["amount"] for t in txs(client)] == [-777]
+    connect(client)
+    monkeypatch.setattr(settings, "FINTOC_SECRET_KEY", "sk_live_x")
+    assert bank.purge_test() == 1 and [t["amount"] for t in txs(client)] == [-777]
+    assert client.get("/api/bancos").get_json()["items"] == []

@@ -67,6 +67,12 @@ def get_link(link_token: str) -> dict:
     return _request("GET", f"{BASE}/links/{link_token}").json()
 
 
+def refresh(link_token: str) -> None:
+    """Pide a Fintoc que vaya ahora al banco (demora unos segundos). Si la cuenta de Fintoc no
+    tiene esa función, o se pidió hace menos de 5 minutos, responde con error."""
+    _request("POST", f"{BASE}/refresh_intents", params={"link_token": link_token})
+
+
 def deactivate(link_token: str) -> None:
     """Deja de actualizar (y de cobrar) la conexión."""
     _request("PATCH", f"{BASE}/links/{link_token}", json={"active": False})
