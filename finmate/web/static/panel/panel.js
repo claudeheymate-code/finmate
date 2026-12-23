@@ -314,9 +314,9 @@
       $("#b-list").innerHTML = items.map((b) => {
         const ok = b.status === "active";
         const acts = confirmId === b.id
-          ? '<div class="bank-actions"><button type="button" class="btn ghost" data-boff="' + b.id + '">Desconectar y dejar los gastos</button><button type="button" class="btn ghost" data-bdel="' + b.id + '">Desconectar y borrar los gastos</button><button type="button" class="btn ghost" data-bno="1">Cancelar</button></div>'
+          ? '<div class="bank-actions">' + (b.test ? "" : '<button type="button" class="btn ghost" data-boff="' + b.id + '">Desconectar y dejar los gastos</button>') + '<button type="button" class="btn ghost" data-bdel="' + b.id + '">Desconectar y borrar los gastos</button><button type="button" class="btn ghost" data-bno="1">Cancelar</button></div>'
           : '<div class="bank-actions">' + (ok ? '<button type="button" class="btn ghost" data-bsync="' + b.id + '">Actualizar</button>' : '<button type="button" class="btn" data-bre="1">Volver a conectar</button>') + '<button type="button" class="btn ghost" data-bask="' + b.id + '">Desconectar</button></div>';
-        return '<li><div class="grow"><p class="strong">' + esc(b.bank) + '</p><p class="small ' + (ok ? "faint" : "down") + '">' +
+        return '<li><div class="grow"><p class="strong">' + esc(b.bank) + (b.test ? " (prueba)" : "") + '</p><p class="small ' + (ok ? "faint" : "down") + '">' +
           esc(ok ? when(b.last_sync) + " · " + b.imported + " movimientos" : "El banco pide que vuelvas a conectarte") + "</p></div>" + acts + "</li>";
       }).join("");
       const on = (sel, fn) => document.querySelectorAll("#b-list " + sel).forEach((el) => el.addEventListener("click", () => fn(el)));
@@ -327,7 +327,7 @@
       on("[data-bdel]", (el) => off(el, el.dataset.bdel, true));
       on("[data-bsync]", async (el) => {
         el.disabled = true;
-        try { await api("POST", "/bancos/" + el.dataset.bsync + "/actualizar"); msg('<span class="up small">Buscando movimientos nuevos…</span>'); await settle(); }
+        try { await api("POST", "/bancos/" + el.dataset.bsync + "/actualizar"); msg('<span class="up small">Buscando movimientos nuevos…</span>'); await settle(true); }
         catch (e) { msg(box("error-box", e.message)); el.disabled = false; }
       });
     }
@@ -348,12 +348,23 @@
         return;
       }
       if (r.test) $("#b-sub").textContent = "Modo de prueba: solo lo ves tú y funciona con bancos ficticios";
+      $("#b-test").hidden = !r.test;
       items = r.items; max = r.max || 3; draw(); form(false);
     }
-    // La primera lectura tarda unos segundos: se refresca un par de veces.
-    async function settle() {
-      for (const ms of [4000, 9000]) { await new Promise((ok) => setTimeout(ok, ms)); await load(); await reload(); }
-      msg("");
+    // Fintoc tarda en leer el banco: se va mirando hasta que termine (o casi dos minutos).
+    async function settle(refresh) {
+      const total = () => items.reduce((n, b) => n + b.imported, 0), before = refresh ? total() : 0;
+      const waits = refresh ? [5000, 12000, 25000] : [4000, 8000, 15000, 30000, 45000];
+      for (let i = 0; i < waits.length; i++) {
+        await new Promise((ok) => setTimeout(ok, waits[i])); await load();
+        if (items.some((b) => b.status !== "active") || (refresh ? total() > before : i > 0 && items.every((b) => b.last_sync))) break;
+      }
+      await reload();
+      const n = total() - before;
+      if (items.some((b) => b.status !== "active")) msg("");
+      else if (!refresh && items.some((b) => !b.last_sync)) msg('<span class="small muted">El banco está demorando. Puedes cerrar esta página: tus movimientos llegarán solos.</span>');
+      else if (n > 0) msg('<span class="up small">' + (refresh ? "Movimientos nuevos: " + n + "." : "Listo: tus movimientos ya están aquí. Para ver otros meses, usa las flechas de arriba.") + "</span>");
+      else msg('<span class="small muted">No hay movimientos nuevos.</span>');
     }
     $("#b-open").addEventListener("click", () => { msg(""); form(true); });
     $("#b-cancel").addEventListener("click", () => form(false));
